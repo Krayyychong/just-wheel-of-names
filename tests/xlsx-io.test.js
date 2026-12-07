@@ -84,3 +84,63 @@ describe('workbookToEntries', () => {
     expect(skipped).toHaveLength(2);
   });
 });
+
+import { buildWinnersWorkbook, winnersFilename } from '../js/xlsx-io.js';
+
+describe('buildWinnersWorkbook', () => {
+  it('produces a workbook with correct columns and rows per winner', () => {
+    const state = {
+      prizes: [
+        {
+          id: 'pz1', name: 'Grand Prize', description: 'RM10000', quantity: 1,
+          drawn: [{ batchIndex: 0, winnerKeys: ['a'], timestamp: 1700000000000 }]
+        },
+        {
+          id: 'pz2', name: 'Consolation', description: 'Voucher', quantity: 2,
+          drawn: [{ batchIndex: 0, winnerKeys: ['b', 'c'], timestamp: 1700000100000 }]
+        },
+      ],
+      contestants: [
+        { key: 'a', displayName: 'Alice', entryIds: [1] },
+        { key: 'b', displayName: 'Bob', entryIds: [2] },
+        { key: 'c', displayName: 'Charlie', entryIds: [3] },
+      ],
+      entries: [
+        { id: 1, row: { Name: 'Alice', IC: '111', Phone: '999' }, contestantKey: 'a' },
+        { id: 2, row: { Name: 'Bob', IC: '222', Phone: '888' }, contestantKey: 'b' },
+        { id: 3, row: { Name: 'Charlie', IC: '333', Phone: '' }, contestantKey: 'c' },
+      ],
+      columnMapping: { nameColumn: 'Name', identityColumns: ['Name', 'IC', 'Phone'], displaySuffix: { kind: 'last4', column: 'IC' } },
+    };
+    const wb = buildWinnersWorkbook(state);
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    expect(aoa[0]).toEqual(['Prize #', 'Prize Name', 'Prize Description', 'Winner #', 'Name', 'IC', 'Phone', 'Drawn At']);
+    expect(aoa).toHaveLength(4);
+    expect(aoa[1].slice(0, 5)).toEqual([1, 'Grand Prize', 'RM10000', 1, 'Alice']);
+    expect(aoa[2].slice(0, 5)).toEqual([2, 'Consolation', 'Voucher', 1, 'Bob']);
+  });
+
+  it('skips prizes with no drawn batches', () => {
+    const state = {
+      prizes: [{ id: 'pz1', name: 'Grand', description: '', quantity: 1, drawn: [] }],
+      contestants: [], entries: [],
+      columnMapping: { nameColumn: 'Name', identityColumns: ['Name'], displaySuffix: { kind: 'none' } },
+    };
+    const wb = buildWinnersWorkbook(state);
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+    expect(aoa).toHaveLength(1);
+  });
+});
+
+describe('winnersFilename', () => {
+  it('sanitizes the event title and appends timestamp', () => {
+    const name = winnersFilename('HEINZ Contest 2026!', new Date(2026, 11, 7, 15, 30));
+    expect(name).toMatch(/^HEINZ_Contest_2026_-winners-20261207-1530\.xlsx$/);
+  });
+
+  it('falls back to "event" for empty title', () => {
+    const name = winnersFilename('', new Date(2026, 11, 7, 15, 30));
+    expect(name).toMatch(/^event-winners-/);
+  });
+});

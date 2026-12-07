@@ -71,3 +71,69 @@ export function workbookToEntries(rows, mapping) {
   }
   return { entries, skipped };
 }
+
+const WINNER_HEADERS = ['Prize #', 'Prize Name', 'Prize Description', 'Winner #', 'Name', 'IC', 'Phone', 'Drawn At'];
+
+function findOriginalRow(state, contestantKey) {
+  const contestant = state.contestants.find(c => c.key === contestantKey);
+  if (!contestant) return {};
+  const entry = state.entries.find(e => e.id === contestant.entryIds[0]);
+  return entry?.row || {};
+}
+
+function findColumn(mapping, patterns) {
+  if (!mapping) return null;
+  for (const col of mapping.identityColumns) {
+    if (patterns.some(p => p.test(col))) return col;
+  }
+  return null;
+}
+
+export function buildWinnersWorkbook(state) {
+  const XLSX = getXLSX();
+  const nameCol = state.columnMapping?.nameColumn;
+  const icCol = findColumn(state.columnMapping, [/^ic$/i, /^nric$/i, /^ic\s*(no|number|num)$/i]);
+  const phoneCol = findColumn(state.columnMapping, [/^phone$/i, /^contact$/i, /^mobile$/i, /^tel/i]);
+
+  const rows = [WINNER_HEADERS];
+  state.prizes.forEach((prize, pIdx) => {
+    let winnerSeq = 0;
+    for (const batch of prize.drawn) {
+      for (const key of batch.winnerKeys) {
+        winnerSeq += 1;
+        const row = findOriginalRow(state, key);
+        rows.push([
+          pIdx + 1,
+          prize.name,
+          prize.description,
+          winnerSeq,
+          nameCol ? String(row[nameCol] ?? '') : '',
+          icCol ? String(row[icCol] ?? '') : '',
+          phoneCol ? String(row[phoneCol] ?? '') : '',
+          new Date(batch.timestamp).toISOString(),
+        ]);
+      }
+    }
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Winners');
+  return wb;
+}
+
+export function winnersFilename(eventTitle, now = new Date()) {
+  const base = (eventTitle || '').trim().replace(/[^\w]+/g, '_').slice(0, 60) || 'event';
+  const pad = n => String(n).padStart(2, '0');
+  const stamp =
+    now.getFullYear().toString() +
+    pad(now.getMonth() + 1) +
+    pad(now.getDate()) +
+    '-' + pad(now.getHours()) + pad(now.getMinutes());
+  return `${base}-winners-${stamp}.xlsx`;
+}
+
+export function downloadWorkbook(wb, filename) {
+  const XLSX = getXLSX();
+  XLSX.writeFile(wb, filename);
+}
