@@ -4,35 +4,36 @@ import { serializeState, parseImport } from '../js/io.js';
 import { createEmptyState } from '../js/state.js';
 
 describe('serializeState', () => {
-  it('produces parseable JSON', () => {
-    const s = { ...createEmptyState(), entries: ['Alice'] };
+  it('produces parseable JSON for v2 state', () => {
+    const s = { ...createEmptyState(), title: 'HEINZ' };
     const json = serializeState(s);
-    expect(JSON.parse(json).entries).toEqual(['Alice']);
+    expect(JSON.parse(json).title).toBe('HEINZ');
+    expect(JSON.parse(json).version).toBe(2);
   });
 });
 
 describe('parseImport', () => {
-  it('round-trips a valid state', () => {
-    const s = { ...createEmptyState(), entries: ['Alice', 'Bob'] };
-    const result = parseImport(serializeState(s));
-    expect(result.ok).toBe(true);
-    expect(result.state.entries).toEqual(['Alice', 'Bob']);
+  it('round-trips a valid v2 state', () => {
+    const s = { ...createEmptyState(), title: 'HEINZ' };
+    const r = parseImport(serializeState(s));
+    expect(r.ok).toBe(true);
+    expect(r.state.title).toBe('HEINZ');
   });
 
   it('rejects malformed JSON', () => {
-    const result = parseImport('not json');
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/invalid json/i);
+    const r = parseImport('not json');
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/invalid json/i);
   });
 
-  it('rejects wrong version', () => {
-    const result = parseImport(JSON.stringify({ version: 99, entries: [], prizes: [] }));
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/version/i);
+  it('rejects v1 state (shape changed)', () => {
+    const r = parseImport(JSON.stringify({ version: 1, entries: [], prizes: [] }));
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/version/i);
   });
 
   it('rejects missing required fields', () => {
-    const result = parseImport(JSON.stringify({ version: 1 }));
-    expect(result.ok).toBe(false);
+    const r = parseImport(JSON.stringify({ version: 2 }));
+    expect(r.ok).toBe(false);
   });
 });
