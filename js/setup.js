@@ -1,22 +1,37 @@
 import {
   createEmptyState,
-  validateConfig,
   saveState,
   debouncedSave,
 } from './state.js';
-import { downloadStateAsFile, pickFile, parseImport } from './io.js';
+import {
+  downloadStateAsFile,
+  pickFile,
+  readFileAsText,
+  readFileAsArrayBuffer,
+  parseImport,
+} from './io.js';
+import {
+  parseWorkbookBytes,
+  detectColumnMapping,
+  workbookToEntries,
+} from './xlsx-io.js';
+import { dedupeIntoContestants } from './identity.js';
 
 let state;
 let onStartEvent;
 let onStateChangeCb;
+let lastWorkbook = { headers: [], rows: [] };
+let lastSkipped = [];
 
 export function initSetup(initialState, { onStart, onStateChange } = {}) {
   state = initialState;
   onStartEvent = onStart;
   onStateChangeCb = onStateChange || (() => {});
 
-  wireEntriesInput();
-  wireModeTabs();
+  wireEventTitle();
+  wireDropzone();
+  wireMappingControls();
+  wireSkippedToggle();
   wireAddPrize();
   wireJsonButtons();
   wireClear();
@@ -24,228 +39,266 @@ export function initSetup(initialState, { onStart, onStateChange } = {}) {
   renderAll();
 }
 
-/* ---------- Entries ---------- */
-
-function wireEntriesInput() {
-  const textarea = document.getElementById('entries-input');
-  textarea.value = state.entries.join('\n');
-  textarea.addEventListener('input', () => {
-    const mode = currentMode();
-    if (mode === 'csv') {
-      refreshCsvPicker(textarea.value);
-      state.entries = parseCsv(textarea.value, currentCsvColumn());
-    } else {
-      state.entries = parseNames(textarea.value);
-    }
-    renderAll();
+function wireEventTitle() {
+  const el = document.getElementById('event-title-input');
+  el.value = state.title || '';
+  el.addEventListener('input', () => {
+    state.title = el.value;
     debouncedSave(state);
+    onStateChangeCb();
   });
 }
 
-function wireModeTabs() {
-  document.querySelectorAll('.mode-tabs button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.mode-tabs button').forEach((b) => b.classList.remove('on'));
-      btn.classList.add('on');
-      const isCsv = btn.dataset.mode === 'csv';
-      document.getElementById('csv-picker').hidden = !isCsv;
-      // Re-parse with the new mode
-      const textarea = document.getElementById('entries-input');
-      textarea.dispatchEvent(new Event('input'));
-    });
+function wireDropzone() {
+  const dz = document.getElementById('dropzone');
+  const input = document.getElementById('file-input');
+  dz.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (file) await handleFile(file);
+    input.value = '';
   });
-
-  // When the user picks a different column, re-parse the contestant list from
-  // that column and re-render the prize cards so their preset-winner dropdowns
-  // reflect the updated contestants.
-  document.getElementById('csv-column').addEventListener('change', () => {
-    const text = document.getElementById('entries-input').value;
-    state.entries = parseCsv(text, currentCsvColumn());
-    renderAll();
-    debouncedSave(state);
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dz.classList.remove('drag-over');
+    const file = e.dataTransfer.files?.[0];
+    if (file) await handleFile(file);
   });
 }
 
-function currentMode() {
-  return document.querySelector('.mode-tabs button.on')?.dataset.mode || 'names';
-}
-
-function currentCsvColumn() {
-  const sel = document.getElementById('csv-column');
-  return sel ? Number(sel.value) : 0;
-}
-
-function parseNames(text) {
-  const seen = new Set();
-  const out = [];
-  for (const raw of text.split('\n')) {
-    const name = raw.trim();
-    if (!name) continue;
-    if (seen.has(name)) continue;
-    seen.add(name);
-    out.push(name);
+async function handleFile(file) {
+  if (state.entries.length > 0) {
+    const ok = confirm(`This will replace the current ${state.entries.length} entries. Continue?`);
+    if (!ok) return;
   }
-  return out;
-}
-
-function parseCsv(text, columnIndex) {
-  const lines = text.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
-  if (lines.length === 0) return [];
-  const delimiter = detectDelimiter(text);
-  const rows = lines.map((line) => line.split(delimiter).map((c) => c.trim()));
-  const startIdx = looksLikeHeader(rows[0]) ? 1 : 0;
-  const seen = new Set();
-  const out = [];
-  for (let i = startIdx; i < rows.length; i++) {
-    const name = (rows[i][columnIndex] || '').trim();
-    if (!name) continue;
-    if (seen.has(name)) continue;
-    seen.add(name);
-    out.push(name);
+  const bytes = await readFileAsArrayBuffer(file);
+  if (!bytes) { alert('Could not read file.'); return; }
+  let parsed;
+  try {
+    parsed = parseWorkbookBytes(new Uint8Array(bytes));
+  } catch (err) {
+    alert('Could not parse file: ' + err.message);
+    return;
   }
-  return out;
+  lastWorkbook = parsed;
+  state.columnMapping = detectColumnMapping(parsed.headers);
+  reprocessEntries();
+  renderMappingPanel();
+  renderAll();
+  saveState(state);
 }
 
-function detectDelimiter(text) {
-  // Pick whichever delimiter appears most in the first line. Tabs are most
-  // common when pasting from Excel/Sheets; commas when pasting a CSV file.
-  const firstLine = text.split('\n')[0] || '';
-  const counts = {
-    '\t': (firstLine.match(/\t/g) || []).length,
-    ',': (firstLine.match(/,/g) || []).length,
-    ';': (firstLine.match(/;/g) || []).length,
-  };
-  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  return best[1] > 0 ? best[0] : ',';
+function wireMappingControls() {
+  document.getElementById('map-name').addEventListener('change', (e) => {
+    state.columnMapping.nameColumn = e.target.value;
+    reprocessEntries(); renderAll(); saveState(state);
+  });
+  document.getElementById('map-suffix').addEventListener('change', (e) => {
+    const [kind, column] = e.target.value.split(':');
+    state.columnMapping.displaySuffix = column ? { kind, column } : { kind };
+    reprocessEntries(); renderAll(); saveState(state);
+  });
 }
 
-function looksLikeHeader(row) {
-  // All cells look like a label (no numeric-only cells; most contain letters)
-  return row.every((c) => /[a-zA-Z]/.test(c)) && row.length > 1;
-}
+function renderMappingPanel() {
+  const panel = document.getElementById('mapping-panel');
+  if (!state.columnMapping || lastWorkbook.headers.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
 
-function refreshCsvPicker(text) {
-  const picker = document.getElementById('csv-column');
-  const firstLine = text.split('\n')[0] || '';
-  const delimiter = detectDelimiter(text);
-  const cells = firstLine.split(delimiter).map((c) => c.trim());
-  const current = picker.value;
-  picker.innerHTML = '';
-  cells.forEach((cell, idx) => {
+  const nameSel = document.getElementById('map-name');
+  nameSel.innerHTML = '';
+  for (const h of lastWorkbook.headers) {
     const opt = document.createElement('option');
-    opt.value = String(idx);
-    opt.textContent = cell || `Column ${idx + 1}`;
-    picker.appendChild(opt);
-  });
-  if (current && picker.querySelector(`option[value="${current}"]`)) {
-    picker.value = current;
+    opt.value = h; opt.textContent = h;
+    if (h === state.columnMapping.nameColumn) opt.selected = true;
+    nameSel.appendChild(opt);
   }
+
+  const idList = document.getElementById('map-identity');
+  idList.innerHTML = '';
+  for (const h of lastWorkbook.headers) {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = h;
+    cb.checked = state.columnMapping.identityColumns.includes(h);
+    cb.addEventListener('change', () => {
+      const cols = state.columnMapping.identityColumns;
+      if (cb.checked && !cols.includes(h)) cols.push(h);
+      if (!cb.checked) {
+        state.columnMapping.identityColumns = cols.filter(c => c !== h);
+      }
+      if (state.columnMapping.identityColumns.length === 0) {
+        cb.checked = true;
+        state.columnMapping.identityColumns.push(h);
+        alert('At least one identity column is required.');
+      }
+      reprocessEntries(); renderAll(); saveState(state);
+    });
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(' ' + h));
+    idList.appendChild(label);
+  }
+
+  const sufSel = document.getElementById('map-suffix');
+  sufSel.innerHTML = '';
+  const addOpt = (value, text) => {
+    const o = document.createElement('option');
+    o.value = value; o.textContent = text;
+    sufSel.appendChild(o);
+    return o;
+  };
+  addOpt('none:', 'None');
+  const icCol = lastWorkbook.headers.find(h => /^(ic|nric)/i.test(h));
+  if (icCol) {
+    addOpt(`last4:${icCol}`, `Last 4 of ${icCol}`);
+    addOpt(`full:${icCol}`, `Full ${icCol}`);
+  }
+  for (const h of lastWorkbook.headers) {
+    if (h === state.columnMapping.nameColumn) continue;
+    addOpt(`column:${h}`, `Full ${h}`);
+  }
+  const current = state.columnMapping.displaySuffix;
+  const currentValue = current.column ? `${current.kind}:${current.column}` : `${current.kind}:`;
+  sufSel.value = currentValue;
+  if (!sufSel.value) sufSel.value = 'none:';
 }
 
-/* ---------- Prizes ---------- */
+function reprocessEntries() {
+  if (!state.columnMapping || lastWorkbook.rows.length === 0) {
+    state.entries = [];
+    state.contestants = [];
+    lastSkipped = [];
+    return;
+  }
+  const { entries, skipped } = workbookToEntries(lastWorkbook.rows, state.columnMapping);
+  state.entries = entries;
+  state.contestants = dedupeIntoContestants(entries, state.columnMapping);
+  lastSkipped = skipped;
+}
+
+function wireSkippedToggle() {
+  document.getElementById('skipped-toggle').addEventListener('click', (e) => {
+    e.preventDefault();
+    const list = document.getElementById('skipped-list');
+    list.hidden = !list.hidden;
+  });
+}
+
+function renderCounts() {
+  document.getElementById('entry-count').textContent = state.entries.length;
+  document.getElementById('contestant-count').textContent = state.contestants.length;
+  const skipCountEl = document.getElementById('skipped-count');
+  const toggle = document.getElementById('skipped-toggle');
+  if (lastSkipped.length > 0) {
+    skipCountEl.textContent = lastSkipped.length;
+    toggle.hidden = false;
+  } else {
+    toggle.hidden = true;
+    document.getElementById('skipped-list').hidden = true;
+  }
+  const listEl = document.getElementById('skipped-list');
+  listEl.innerHTML = lastSkipped
+    .map(s => `<div>— ${s.reason}: ${JSON.stringify(s.row).slice(0, 120)}</div>`)
+    .join('');
+}
 
 function wireAddPrize() {
   document.getElementById('add-prize').addEventListener('click', () => {
     state.prizes.push({
       id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6),
-      label: '',
-      mode: 'random',
-      winner: null,
+      name: '',
+      description: '',
+      quantity: 1,
+      defaultBatchSize: 1,
+      drawn: [],
     });
     renderAll();
     debouncedSave(state);
   });
 }
+
+const BATCH_OPTIONS = [1, 2, 3, 5, 10, 20];
 
 function renderPrizes() {
   const list = document.getElementById('prize-list');
   list.innerHTML = '';
-  state.prizes.forEach((prize, idx) => {
-    list.appendChild(buildPrizeCard(prize, idx));
-  });
+  state.prizes.forEach((prize, idx) => list.appendChild(buildPrizeCard(prize, idx)));
 }
 
 function buildPrizeCard(prize, idx) {
   const card = document.createElement('div');
-  card.className = 'prize' + (prize.mode === 'manual' ? ' manual' : '');
+  card.className = 'prize';
 
   const num = document.createElement('div');
-  num.className = 'num';
-  num.textContent = String(idx + 1);
+  num.className = 'num'; num.textContent = String(idx + 1);
   card.appendChild(num);
 
-  const body = document.createElement('div');
-  body.className = 'prize-body';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.placeholder = 'Prize name — e.g. Grand Prize';
+  nameInput.value = prize.name;
+  nameInput.addEventListener('input', (e) => {
+    prize.name = e.target.value;
+    debouncedSave(state); onStateChangeCb();
+  });
+  card.appendChild(nameInput);
 
-  const labelInput = document.createElement('input');
-  labelInput.placeholder = 'Label (optional) — e.g. iPad';
-  labelInput.value = prize.label || '';
-  labelInput.addEventListener('input', (e) => {
-    prize.label = e.target.value;
+  const descInput = document.createElement('input');
+  descInput.type = 'text';
+  descInput.placeholder = 'Description — e.g. Travel Voucher RM10,000';
+  descInput.value = prize.description;
+  descInput.addEventListener('input', (e) => {
+    prize.description = e.target.value;
     debouncedSave(state);
   });
-  body.appendChild(labelInput);
+  card.appendChild(descInput);
 
-  if (prize.mode === 'manual') {
-    const picker = document.createElement('select');
-    if (state.entries.length === 0) {
-      const opt = document.createElement('option');
-      opt.textContent = '(add contestants first)';
-      opt.disabled = true;
-      picker.appendChild(opt);
-    } else {
-      state.entries.forEach((name) => {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = '★ ' + name;
-        if (name === prize.presetWinner) opt.selected = true;
-        picker.appendChild(opt);
-      });
-      // If presetWinner isn't set yet, default to the first
-      if (!prize.presetWinner) {
-        prize.presetWinner = state.entries[0];
-      }
+  const qtyInput = document.createElement('input');
+  qtyInput.type = 'number';
+  qtyInput.min = '1';
+  qtyInput.value = prize.quantity;
+  qtyInput.addEventListener('input', (e) => {
+    const n = Math.max(1, parseInt(e.target.value, 10) || 1);
+    prize.quantity = n;
+    if (prize.defaultBatchSize > n) {
+      const allowed = BATCH_OPTIONS.filter(o => o <= n);
+      prize.defaultBatchSize = allowed.pop() || 1;
     }
-    picker.addEventListener('change', (e) => {
-      prize.presetWinner = e.target.value;
-      renderValidation();
-      debouncedSave(state);
-    });
-    body.appendChild(picker);
+    renderPrizes();
+    debouncedSave(state);
+    onStateChangeCb();
+  });
+  card.appendChild(qtyInput);
+
+  const batchSel = document.createElement('select');
+  const allowed = BATCH_OPTIONS.filter(o => o <= prize.quantity);
+  if (allowed.length === 0) allowed.push(1);
+  for (const n of allowed) {
+    const opt = document.createElement('option');
+    opt.value = n; opt.textContent = `Batch ${n}`;
+    if (n === prize.defaultBatchSize) opt.selected = true;
+    batchSel.appendChild(opt);
   }
-
-  card.appendChild(body);
-
-  const toggle = document.createElement('div');
-  toggle.className = 'toggle-pill';
-  const randomBtn = document.createElement('button');
-  randomBtn.className = 'toggle-random' + (prize.mode === 'random' ? ' on' : '');
-  randomBtn.textContent = 'Random';
-  randomBtn.addEventListener('click', () => {
-    prize.mode = 'random';
-    delete prize.presetWinner;
-    renderAll();
+  batchSel.addEventListener('change', (e) => {
+    prize.defaultBatchSize = parseInt(e.target.value, 10);
     debouncedSave(state);
   });
-  const manualBtn = document.createElement('button');
-  manualBtn.className = 'toggle-manual' + (prize.mode === 'manual' ? ' on' : '');
-  manualBtn.textContent = 'Manual';
-  manualBtn.addEventListener('click', () => {
-    prize.mode = 'manual';
-    if (!prize.presetWinner && state.entries.length > 0) {
-      prize.presetWinner = state.entries[0];
-    }
-    renderAll();
-    debouncedSave(state);
-  });
-  toggle.appendChild(randomBtn);
-  toggle.appendChild(manualBtn);
-  card.appendChild(toggle);
+  if (prize.quantity === 1) {
+    batchSel.style.visibility = 'hidden';
+    prize.defaultBatchSize = 1;
+  }
+  card.appendChild(batchSel);
 
   const remove = document.createElement('button');
   remove.className = 'remove-prize';
-  remove.title = 'Remove prize';
   remove.textContent = '×';
+  remove.title = 'Remove prize';
   remove.addEventListener('click', () => {
     state.prizes.splice(idx, 1);
     renderAll();
@@ -256,39 +309,76 @@ function buildPrizeCard(prize, idx) {
   return card;
 }
 
-/* ---------- Validation ---------- */
-
 function renderValidation() {
-  const r = validateConfig(state);
+  const errors = [];
+  state.prizes.forEach((p, i) => {
+    if (!p.name.trim()) errors.push(`Prize ${i + 1} needs a name`);
+    if (p.quantity < 1) errors.push(`Prize "${p.name || i + 1}" needs quantity ≥ 1`);
+  });
+  const totalPrizeQty = state.prizes.reduce((s, p) => s + p.quantity, 0);
+  if (state.entries.length > 0 && totalPrizeQty > state.contestants.length) {
+    errors.push(`Total prize quantity (${totalPrizeQty}) exceeds unique contestants (${state.contestants.length})`);
+  }
   const el = document.getElementById('validation-errors');
-  if (r.ok) {
-    el.hidden = true;
-    el.innerHTML = '';
+  if (errors.length === 0) {
+    el.hidden = true; el.innerHTML = '';
   } else {
     el.hidden = false;
-    el.innerHTML = r.errors.map((e) => `<div>⚠ ${escapeHtml(e)}</div>`).join('');
+    el.innerHTML = errors.map(m => `<div>⚠ ${escapeHtml(m)}</div>`).join('');
   }
-  renderFooterActions();
+  renderFooterActions(errors.length === 0);
 }
 
-/* ---------- JSON tools ---------- */
+function renderFooterActions(noErrors) {
+  const container = document.getElementById('footer-actions');
+  container.innerHTML = '';
+  const canStart = noErrors && state.entries.length > 0 && state.prizes.length > 0;
+  const hasProgress = state.prizes.some(p => p.drawn && p.drawn.length > 0);
+
+  if (hasProgress) {
+    container.appendChild(makeBtn('Resume Event →', 'btn-go-live', canStart, () => onStartEvent(state)));
+    container.appendChild(makeBtn('Start Over', 'btn-restart', canStart, () => {
+      if (!confirm('This will clear all drawn winners. Continue?')) return;
+      state.prizes.forEach(p => { p.drawn = []; });
+      state.contestants.forEach(c => { c.prizeWonId = null; });
+      state.currentPrizeIndex = 0;
+      state.currentBatchIndex = 0;
+      saveState(state);
+      onStartEvent(state);
+    }));
+  } else {
+    container.appendChild(makeBtn('Enter Live Mode →', 'btn-go-live', canStart, () => {
+      state.currentPrizeIndex = 0;
+      state.currentBatchIndex = 0;
+      saveState(state);
+      onStartEvent(state);
+    }));
+  }
+}
+
+function makeBtn(label, cls, enabled, onClick) {
+  const b = document.createElement('button');
+  b.className = cls; b.textContent = label; b.disabled = !enabled;
+  b.addEventListener('click', onClick);
+  return b;
+}
 
 function wireJsonButtons() {
   document.getElementById('export-btn').addEventListener('click', () => {
-    const name = (state.eventName || 'event').replace(/\s+/g, '-').toLowerCase() || 'event';
+    const name = (state.title || 'event').replace(/\s+/g, '-').toLowerCase() || 'event';
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     downloadStateAsFile(state, `pickwheel-${name}-${date}.json`);
   });
-
   document.getElementById('import-btn').addEventListener('click', async () => {
-    const text = await pickFile();
-    if (!text) return;
+    const file = await pickFile('application/json,.json');
+    if (!file) return;
+    const text = await readFileAsText(file);
+    if (!text) { alert('Could not read file'); return; }
     const r = parseImport(text);
-    if (!r.ok) {
-      alert('Import failed: ' + r.error);
-      return;
-    }
+    if (!r.ok) { alert('Import failed: ' + r.error); return; }
     state = r.state;
+    lastWorkbook = { headers: [], rows: [] };
+    lastSkipped = [];
     saveState(state);
     location.reload();
   });
@@ -296,99 +386,21 @@ function wireJsonButtons() {
 
 function wireClear() {
   document.getElementById('clear-btn').addEventListener('click', () => {
-    if (!confirm('This will erase all entries, prizes, and recorded winners. Continue?')) return;
+    if (!confirm('Erase all entries, prizes, winners, and event title. Continue?')) return;
     state = createEmptyState();
     saveState(state);
     location.reload();
   });
 }
 
-/* ---------- Start event ---------- */
-
-function eventStatus() {
-  const prizeCount = state.prizes.length;
-  const idx = state.currentPrizeIndex;
-  const hasWinners = state.winners.length > 0;
-  if (prizeCount === 0) return 'empty';
-  if (!hasWinners && idx === 0) return 'fresh';
-  if (idx >= prizeCount) return 'completed';
-  return 'in-progress';
-}
-
-function startFresh() {
-  state.currentPrizeIndex = 0;
-  state.winners = [];
-  state.prizes.forEach((p) => (p.winner = null));
-  saveState(state);
-  onStartEvent(state);
-}
-
-function resume() {
-  saveState(state);
-  onStartEvent(state);
-}
-
-function renderFooterActions() {
-  const container = document.getElementById('footer-actions');
-  container.innerHTML = '';
-  const r = validateConfig(state);
-  const canRun = r.ok && state.entries.length > 0 && state.prizes.length > 0;
-  const status = eventStatus();
-
-  if (status === 'in-progress') {
-    container.appendChild(
-      makeBtn('Resume Event →', 'btn-go-live', canRun, resume)
-    );
-    container.appendChild(
-      makeBtn('Start Over', 'btn-restart', canRun, confirmAndStartOver)
-    );
-  } else if (status === 'completed') {
-    container.appendChild(
-      makeBtn('Start Over →', 'btn-go-live', canRun, confirmAndStartOver)
-    );
-  } else {
-    container.appendChild(
-      makeBtn('Start Event →', 'btn-go-live', canRun, startFresh)
-    );
-  }
-}
-
-function makeBtn(label, cls, enabled, onClick) {
-  const btn = document.createElement('button');
-  btn.className = cls;
-  btn.textContent = label;
-  btn.disabled = !enabled;
-  btn.addEventListener('click', () => {
-    const r = validateConfig(state);
-    if (!r.ok) {
-      renderValidation();
-      return;
-    }
-    onClick();
-  });
-  return btn;
-}
-
-function confirmAndStartOver() {
-  const ok = confirm(
-    'This will clear all drawn winners and restart the event from Prize 1. ' +
-    'Your contestants and prize setup will be kept. Continue?'
-  );
-  if (!ok) return;
-  startFresh();
-}
-
-/* ---------- Shared rendering ---------- */
-
 function renderAll() {
-  document.getElementById('entry-count').textContent = state.entries.length;
+  renderMappingPanel();
+  renderCounts();
   renderPrizes();
   renderValidation();
   onStateChangeCb();
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
