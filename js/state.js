@@ -71,3 +71,32 @@ export function drawBatch(state, requestedSize) {
 
   return { winners, poolExhausted };
 }
+
+export function undoLastBatch(state) {
+  const prize = state.prizes[state.currentPrizeIndex];
+  if (!prize || prize.drawn.length === 0) return;
+  const last = prize.drawn.pop();
+  for (const key of last.winnerKeys) {
+    const c = state.contestants.find(x => x.key === key);
+    if (c) c.prizeWonId = null;
+  }
+  state.currentBatchIndex = Math.max(0, state.currentBatchIndex - 1);
+}
+
+export function advancePrize(state) {
+  state.currentPrizeIndex += 1;
+  state.currentBatchIndex = 0;
+}
+
+export function winnersDrawnForPrize(prize) {
+  return prize.drawn.reduce((sum, b) => sum + b.winnerKeys.length, 0);
+}
+
+export function remainingForPrize(prize) {
+  return prize.quantity - winnersDrawnForPrize(prize);
+}
+
+export function isEventComplete(state) {
+  if (state.prizes.length === 0) return false;
+  return state.prizes.every(p => winnersDrawnForPrize(p) >= p.quantity);
+}

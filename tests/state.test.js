@@ -208,3 +208,71 @@ describe('drawBatch', () => {
     expect(new Set(keys).size).toBe(4);
   });
 });
+
+import {
+  undoLastBatch,
+  advancePrize,
+  isEventComplete,
+  winnersDrawnForPrize,
+  remainingForPrize,
+} from '../js/state.js';
+
+describe('undoLastBatch', () => {
+  it('restores contestants to the pool and removes the last batch entry', () => {
+    const s = {
+      entries: [
+        { id: 1, row: {}, contestantKey: 'a' },
+        { id: 2, row: {}, contestantKey: 'b' },
+      ],
+      contestants: [
+        { key: 'a', entryIds: [1], prizeWonId: 'pz1' },
+        { key: 'b', entryIds: [2], prizeWonId: null },
+      ],
+      prizes: [{ id: 'pz1', name: 'P', description: '', quantity: 1, defaultBatchSize: 1,
+                drawn: [{ batchIndex: 0, winnerKeys: ['a'], timestamp: 1 }] }],
+      currentPrizeIndex: 0,
+      currentBatchIndex: 1,
+    };
+    undoLastBatch(s);
+    expect(s.contestants[0].prizeWonId).toBeNull();
+    expect(s.prizes[0].drawn).toHaveLength(0);
+    expect(s.currentBatchIndex).toBe(0);
+  });
+});
+
+describe('advancePrize', () => {
+  it('increments currentPrizeIndex and resets currentBatchIndex', () => {
+    const s = { currentPrizeIndex: 0, currentBatchIndex: 3, prizes: [{}, {}] };
+    advancePrize(s);
+    expect(s.currentPrizeIndex).toBe(1);
+    expect(s.currentBatchIndex).toBe(0);
+  });
+});
+
+describe('isEventComplete', () => {
+  it('false when a prize has undrawn quantity', () => {
+    const s = {
+      currentPrizeIndex: 0,
+      prizes: [{ quantity: 5, drawn: [{ winnerKeys: ['a', 'b'] }] }],
+    };
+    expect(isEventComplete(s)).toBe(false);
+  });
+  it('true when all prizes exhausted their quantity', () => {
+    const s = {
+      currentPrizeIndex: 1,
+      prizes: [
+        { quantity: 2, drawn: [{ winnerKeys: ['a', 'b'] }] },
+        { quantity: 1, drawn: [{ winnerKeys: ['c'] }] },
+      ],
+    };
+    expect(isEventComplete(s)).toBe(true);
+  });
+});
+
+describe('winnersDrawnForPrize / remainingForPrize', () => {
+  it('sum winnerKeys across all batches', () => {
+    const p = { quantity: 10, drawn: [{ winnerKeys: ['a','b','c'] }, { winnerKeys: ['d'] }] };
+    expect(winnersDrawnForPrize(p)).toBe(4);
+    expect(remainingForPrize(p)).toBe(6);
+  });
+});
