@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pickwheel</title>
   <link rel="stylesheet" href="css/style.css">
+  <script src="node_modules/xlsx/dist/xlsx.full.min.js"></script>
 </head>
 <body class="view-setup">
 
@@ -17,28 +18,51 @@
     <div class="autosave" id="autosave-indicator">Autosaved ✓</div>
   </header>
 
-  <!-- SETUP VIEW -->
+  <!-- ============ SETUP VIEW ============ -->
   <main class="setup-view">
+    <div class="event-title-row">
+      <input id="event-title-input" type="text" placeholder="Event title — e.g. HEINZ Contest 2026 Grand Lucky Draw" spellcheck="false" />
+    </div>
+
     <div class="grid">
       <section class="panel entries-panel">
         <h4>Contestants</h4>
-        <p class="hint">Paste names (one per line), or switch to Table mode and paste from Excel / Google Sheets / a CSV file.</p>
-        <div class="mode-tabs">
-          <button data-mode="names" class="on">Names</button>
-          <button data-mode="csv">Table / CSV</button>
+        <p class="hint">Upload an Excel (.xlsx), Excel 97 (.xls), or CSV file with one row per entry. Duplicate rows = higher odds of winning.</p>
+
+        <div id="dropzone" class="dropzone">
+          <div class="dz-main">Drop .xlsx file here</div>
+          <div class="dz-sub">or click to browse</div>
+          <input type="file" id="file-input" accept=".xlsx,.xls,.csv" hidden />
         </div>
-        <textarea id="entries-input" placeholder="Alice Chen&#10;Bob Lim&#10;Charlie Tan&#10;..." spellcheck="false"></textarea>
-        <div class="csv-column-picker" id="csv-picker" hidden>
-          <label>Column with names:
-            <select id="csv-column"></select>
-          </label>
+
+        <div id="mapping-panel" class="mapping-panel" hidden>
+          <div class="mapping-row">
+            <label>Name column
+              <select id="map-name"></select>
+            </label>
+          </div>
+          <div class="mapping-row">
+            <label>Identity columns (what makes someone "the same person")
+              <div id="map-identity" class="checkbox-list"></div>
+            </label>
+          </div>
+          <div class="mapping-row">
+            <label>Display suffix (shown after name on screen)
+              <select id="map-suffix"></select>
+            </label>
+          </div>
         </div>
-        <div class="counter"><b id="entry-count">0</b> contestants ready</div>
+
+        <div class="counter">
+          <b id="entry-count">0</b> entries · <b id="contestant-count">0</b> unique contestants
+          <a href="#" id="skipped-toggle" hidden>· <b id="skipped-count">0</b> skipped</a>
+        </div>
+        <div id="skipped-list" class="skipped-list" hidden></div>
       </section>
 
       <section class="panel prizes-panel">
         <h4>Prize Sequence</h4>
-        <p class="hint">Toggle Random ↔ Manual per prize. Orange = preset (invisible to the audience).</p>
+        <p class="hint">Each prize can have multiple winners. Set a default batch size to control how many winners are drawn per click during the live event.</p>
         <div id="prize-list" class="prize-list"></div>
         <button class="add-prize" id="add-prize">+ Add prize</button>
       </section>
@@ -56,37 +80,43 @@
     </footer>
   </main>
 
-  <!-- LIVE VIEW -->
+  <!-- ============ LIVE VIEW ============ -->
   <main class="live-view">
-    <div class="live-header">
-      <span class="progress" id="progress-pill">PRIZE 1 OF 1</span>
-      <span class="prize-tag" id="prize-tag">Up Next</span>
-      <button class="exit-live" data-view="setup">⚙︎ Setup</button>
+    <header class="live-header">
+      <div class="live-title" id="live-title">Event Title</div>
+      <div class="live-progress" id="live-progress">PRIZE 1 of 1 · Batch 1 of 1</div>
+    </header>
+
+    <div class="prize-bar" id="prize-bar">
+      <div class="prize-name" id="live-prize-name"></div>
+      <div class="prize-desc" id="live-prize-desc"></div>
     </div>
 
-    <div class="prize-label">
-      <div class="prize-name" id="prize-name">Prize 1</div>
-    </div>
+    <div class="stage" id="stage"></div>
 
-    <div class="wheel-stage">
-      <div class="pointer"></div>
-      <svg id="wheel-svg" class="wheel-svg" viewBox="-150 -150 300 300"></svg>
-    </div>
+    <div class="banner" id="live-banner" hidden></div>
 
-    <div class="controls">
-      <button id="spin-btn" class="spin-btn">SPIN</button>
-    </div>
+    <footer class="live-controls">
+      <div class="controls-left">
+        <span id="pool-remaining">0</span> contestants remaining in pool
+      </div>
+      <div class="controls-center">
+        <button class="btn-primary" id="draw-btn">▶ DRAW NEXT</button>
+      </div>
+      <div class="controls-right">
+        <select id="batch-override" class="batch-override" title="Batch size"></select>
+        <button id="redraw-btn" class="btn-ghost" hidden>↺ Re-draw</button>
+        <button id="download-btn" class="btn-ghost">📥 Download</button>
+        <button id="exit-btn" class="btn-ghost">⏹ Exit</button>
+      </div>
+    </footer>
 
-    <div class="pool-count"><b id="pool-count">0</b> contestants in the pool</div>
-
-    <div class="dim" id="winner-dialog" hidden>
-      <div class="winner-dialog">
-        <div class="confetti">🎉</div>
-        <div class="prize-row">Prize</div>
-        <div class="prize-lbl" id="dialog-prize"></div>
-        <div class="winner-row">Winner</div>
-        <div class="winner-name" id="dialog-winner"></div>
-        <button class="next-btn" id="next-prize-btn">Next Prize →</button>
+    <div class="eoe-overlay" id="eoe-overlay" hidden>
+      <div class="eoe-card">
+        <h1>EVENT COMPLETE</h1>
+        <p id="eoe-summary">— winners drawn across — prizes</p>
+        <button id="eoe-download-btn" class="btn-primary">📥 Download Winners (.xlsx)</button>
+        <button id="eoe-new-btn" class="btn-ghost">Start New Event</button>
       </div>
     </div>
   </main>
