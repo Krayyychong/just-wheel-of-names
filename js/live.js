@@ -1,175 +1,228 @@
 import {
-  eligibleForRandomSpin,
-  pickRandomWinner,
+  drawBatch,
+  undoLastBatch,
+  advancePrize,
+  isEventComplete,
+  currentPool,
+  remainingForPrize,
+  winnersDrawnForPrize,
   saveState,
+  createEmptyState,
 } from './state.js';
-import { renderWheel, spinTo, resetWheel } from './wheel.js';
+import { renderSlotPicker, renderFlashGrid } from './picker.js';
+import { buildWinnersWorkbook, winnersFilename, downloadWorkbook } from './xlsx-io.js';
 
 let state;
-let spinning = false;
+let drawing = false;
+let awaitingContinue = false;
+let currentOverride = null;
 
 export function initLive(initialState) {
   state = initialState;
-
-  document.getElementById('spin-btn').addEventListener('click', onSpin);
-  document.getElementById('next-prize-btn').addEventListener('click', onNext);
-
+  wireButtons();
   renderCurrent();
+}
+
+export function syncLive(nextState) {
+  state = nextState;
+  renderCurrent();
+}
+
+function wireButtons() {
+  document.getElementById('draw-btn').addEventListener('click', onDrawOrContinue);
+  document.getElementById('redraw-btn').addEventListener('click', onRedraw);
+  document.getElementById('batch-override').addEventListener('change', (e) => {
+    currentOverride = parseInt(e.target.value, 10);
+    renderDrawButtonLabel();
+  });
+  document.getElementById('download-btn').addEventListener('click', downloadWinners);
+  document.getElementById('exit-btn').addEventListener('click', () => {
+    if (!confirm('Exit to Setup? Live progress is preserved.')) return;
+    document.querySelector('[data-view="setup"]').click();
+  });
+  document.getElementById('eoe-download-btn').addEventListener('click', downloadWinners);
+  document.getElementById('eoe-new-btn').addEventListener('click', () => {
+    if (!confirm('Start a new event? This clears everything.')) return;
+    const fresh = createEmptyState();
+    saveState(fresh);
+    location.reload();
+  });
 }
 
 function currentPrize() {
   return state.prizes[state.currentPrizeIndex];
 }
 
-function computeCurrentPool(prizeIndex) {
-  // The wheel always shows every contestant who hasn't yet won. Preset winners
-  // for later Manual prizes stay visible — otherwise the audience would notice
-  // names missing from the wheel. The random-pick filter is applied separately
-  // when actually choosing a winner.
-  const winnersSet = new Set(state.winners);
-  return state.entries.filter((n) => !winnersSet.has(n));
+function effectiveBatchSize() {
+  const prize = currentPrize();
+  if (!prize) return 0;
+  const base = currentOverride ?? prize.defaultBatchSize ?? 1;
+  const remaining = remainingForPrize(prize);
+  return Math.min(base, remaining);
 }
 
 function renderCurrent() {
-  const idx = state.currentPrizeIndex;
+  document.getElementById('live-title').textContent = state.title || 'Untitled Event';
+  document.getElementById('eoe-overlay').hidden = true;
+
+  if (!state.prizes.length || !state.entries.length) {
+    renderEmpty();
+    return;
+  }
+  if (isEventComplete(state)) {
+    renderEndOfEvent();
+    return;
+  }
   const prize = currentPrize();
+  const totalBatches = Math.max(1, Math.ceil(prize.quantity / (prize.defaultBatchSize || 1)));
+  const currentBatchHuman = Math.min(state.currentBatchIndex + 1, totalBatches);
+  document.getElementById('live-progress').textContent =
+    `PRIZE ${state.currentPrizeIndex + 1} of ${state.prizes.length} · Batch ${currentBatchHuman} of ${totalBatches}`;
+  document.getElementById('live-prize-name').textContent =
+    `${prize.name.toUpperCase()} · ${prize.quantity} Winner${prize.quantity > 1 ? 's' : ''}`;
+  document.getElementById('live-prize-desc').textContent = prize.description;
 
-  if (state.prizes.length === 0 || state.entries.length === 0) {
-    renderNoSetup();
+  const poolEntries = currentPool(state);
+  const uniqueInPool = new Set(poolEntries.map(e => e.contestantKey)).size;
+  document.getElementById('pool-remaining').textContent = uniqueInPool;
+
+  renderBatchOverride(prize);
+  renderDrawButtonLabel();
+
+  document.getElementById('redraw-btn').hidden = !awaitingContinue;
+
+  if (!awaitingContinue) {
+    document.getElementById('stage').innerHTML = '';
+  }
+  document.getElementById('live-banner').hidden = true;
+}
+
+function renderBatchOverride(prize) {
+  const sel = document.getElementById('batch-override');
+  sel.innerHTML = '';
+  const options = [1, 2, 3, 5, 10, 20].filter(o => o <= prize.quantity);
+  if (options.length === 0) options.push(1);
+  const defaultVal = currentOverride ?? prize.defaultBatchSize;
+  for (const n of options) {
+    const opt = document.createElement('option');
+    opt.value = n; opt.textContent = `${n} ▾`;
+    if (n === defaultVal) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.disabled = drawing || awaitingContinue;
+}
+
+function renderDrawButtonLabel() {
+  const btn = document.getElementById('draw-btn');
+  if (drawing) {
+    btn.disabled = true;
+    btn.textContent = 'DRAWING…';
     return;
   }
-  if (!prize) {
-    renderEventComplete();
+  if (awaitingContinue) {
+    btn.disabled = false;
+    btn.textContent = '✓ CONTINUE →';
     return;
   }
-
-  document.getElementById('progress-pill').textContent =
-    `PRIZE ${idx + 1} OF ${state.prizes.length}`;
-  document.getElementById('prize-tag').textContent = 'Up Next';
-  document.getElementById('prize-tag').hidden = false;
-  document.getElementById('prize-name').textContent =
-    prize.label || `Prize ${idx + 1}`;
-  document.querySelector('.pointer').hidden = false;
-
-  const pool = computeCurrentPool(idx);
-  document.getElementById('pool-count').textContent = pool.length;
-
-  const svg = document.getElementById('wheel-svg');
-  resetWheel(svg);
-  renderWheel(svg, pool);
-
-  const spinBtn = document.getElementById('spin-btn');
-  spinBtn.disabled = pool.length === 0;
-  spinBtn.textContent = 'SPIN';
-
-  document.getElementById('winner-dialog').hidden = true;
+  const n = effectiveBatchSize();
+  btn.disabled = n === 0;
+  btn.textContent = n === 0 ? 'NO WINNERS LEFT' : `▶ DRAW NEXT ${n}`;
 }
 
-function renderNoSetup() {
-  document.getElementById('progress-pill').textContent = 'NO SETUP YET';
-  document.getElementById('prize-tag').hidden = true;
-  document.getElementById('prize-name').textContent =
-    'Add contestants and prizes in Setup first';
-
-  document.getElementById('wheel-svg').innerHTML = '';
-  document.querySelector('.pointer').hidden = true;
-  document.getElementById('pool-count').textContent = state.entries.length;
-
-  const spinBtn = document.getElementById('spin-btn');
-  spinBtn.disabled = false;
-  spinBtn.textContent = 'GO TO SETUP';
-  document.getElementById('winner-dialog').hidden = true;
+function renderEmpty() {
+  document.getElementById('live-progress').textContent = 'NO SETUP';
+  document.getElementById('live-prize-name').textContent = 'Go to Setup to add contestants and prizes';
+  document.getElementById('live-prize-desc').textContent = '';
+  document.getElementById('stage').innerHTML = '';
+  document.getElementById('draw-btn').disabled = true;
+  document.getElementById('draw-btn').textContent = 'GO TO SETUP';
 }
 
-function renderEventComplete() {
-  document.getElementById('progress-pill').textContent =
-    `ALL ${state.prizes.length} PRIZES AWARDED`;
-  document.getElementById('prize-tag').textContent = 'Event Complete';
-  document.getElementById('prize-tag').hidden = false;
-  document.getElementById('prize-name').textContent = '🎉 Thanks for playing';
-  document.querySelector('.pointer').hidden = true;
-  document.getElementById('wheel-svg').innerHTML = '';
-  document.getElementById('pool-count').textContent =
-    state.entries.length - state.winners.length;
-
-  const spinBtn = document.getElementById('spin-btn');
-  spinBtn.disabled = true;
-  spinBtn.textContent = 'DONE';
-  document.getElementById('winner-dialog').hidden = true;
+function renderEndOfEvent() {
+  const overlay = document.getElementById('eoe-overlay');
+  overlay.hidden = false;
+  const total = state.prizes.reduce((s, p) => s + winnersDrawnForPrize(p), 0);
+  document.getElementById('eoe-summary').textContent =
+    `${total} winners drawn across ${state.prizes.length} prizes`;
 }
 
-async function onSpin() {
-  if (spinning) return;
-  // No-setup state: button acts as "Go to Setup" shortcut.
-  if (state.prizes.length === 0 || state.entries.length === 0) {
+async function onDrawOrContinue() {
+  if (drawing) return;
+  if (awaitingContinue) {
+    awaitingContinue = false;
+    currentOverride = null;
+    const prize = currentPrize();
+    if (winnersDrawnForPrize(prize) >= prize.quantity) {
+      advancePrize(state);
+    }
+    saveState(state);
+    renderCurrent();
+    return;
+  }
+  if (!state.prizes.length || !state.entries.length) {
     document.querySelector('[data-view="setup"]').click();
     return;
   }
-  const idx = state.currentPrizeIndex;
-  const prize = currentPrize();
-  if (!prize) return;
 
-  const pool = computeCurrentPool(idx);
-  if (pool.length === 0) {
-    alert('No eligible contestants in the pool.');
-    return;
-  }
+  const n = effectiveBatchSize();
+  if (n === 0) return;
 
-  let winner;
+  drawing = true;
+  renderDrawButtonLabel();
+
+  let result;
   try {
-    winner = prize.mode === 'manual'
-      ? prize.presetWinner
-      : pickRandomWinner(state, idx);
+    result = drawBatch(state, n);
   } catch (err) {
     alert(err.message);
+    drawing = false;
+    renderCurrent();
     return;
   }
 
-  const targetIndex = pool.indexOf(winner);
-  if (targetIndex === -1) {
-    alert(`Internal error: winner "${winner}" is not in the current pool. Check the setup.`);
-    return;
+  const stage = document.getElementById('stage');
+  const winnersAsContestants = result.winners.map(e =>
+    state.contestants.find(c => c.key === e.contestantKey)
+  );
+  const poolEntries = currentPool(state).concat(result.winners);
+  const poolContestants = poolEntries.map(e =>
+    state.contestants.find(c => c.key === e.contestantKey)
+  ).filter(Boolean);
+  const uniquePool = [...new Map(poolContestants.map(c => [c.key, c])).values()];
+  if (uniquePool.length === 0) uniquePool.push(...winnersAsContestants);
+
+  if (n === 1) {
+    await renderSlotPicker(stage, uniquePool, winnersAsContestants[0]);
+  } else {
+    await renderFlashGrid(stage, uniquePool, winnersAsContestants);
   }
 
-  spinning = true;
-  const spinBtn = document.getElementById('spin-btn');
-  spinBtn.disabled = true;
+  if (result.poolExhausted && winnersDrawnForPrize(currentPrize()) < currentPrize().quantity) {
+    const banner = document.getElementById('live-banner');
+    banner.textContent = `Pool exhausted — only ${result.winners.length} winners drawn for this prize.`;
+    banner.hidden = false;
+  }
 
-  const svg = document.getElementById('wheel-svg');
-  await spinTo(svg, targetIndex, pool.length);
-
-  prize.winner = winner;
-  state.winners.push(winner);
+  drawing = false;
+  awaitingContinue = true;
   saveState(state);
-
-  showWinnerDialog(prize, winner);
-  spinning = false;
+  renderDrawButtonLabel();
+  document.getElementById('redraw-btn').hidden = false;
+  document.getElementById('batch-override').disabled = true;
 }
 
-function showWinnerDialog(prize, winner) {
-  const idx = state.currentPrizeIndex;
-  const isFinal = idx === state.prizes.length - 1;
-
-  document.getElementById('dialog-prize').textContent =
-    prize.label || `Prize ${idx + 1}`;
-  document.getElementById('dialog-winner').textContent = winner;
-
-  const nextBtn = document.getElementById('next-prize-btn');
-  nextBtn.textContent = isFinal ? 'Finish Event' : 'Next Prize →';
-  nextBtn.classList.toggle('final', isFinal);
-
-  document.getElementById('winner-dialog').hidden = false;
-}
-
-function onNext() {
-  state.currentPrizeIndex += 1;
+function onRedraw() {
+  if (!awaitingContinue) return;
+  if (!confirm('Undo the last batch and re-draw?')) return;
+  undoLastBatch(state);
+  awaitingContinue = false;
+  currentOverride = null;
   saveState(state);
   renderCurrent();
 }
 
-// Called from the view toggle when the user switches back to Live after
-// editing in Setup — re-syncs the DOM with current state.
-export function syncLive(nextState) {
-  state = nextState;
-  renderCurrent();
+function downloadWinners() {
+  const wb = buildWinnersWorkbook(state);
+  const filename = winnersFilename(state.title);
+  downloadWorkbook(wb, filename);
 }
