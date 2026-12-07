@@ -50,7 +50,7 @@ EventState   := { title, columnMapping, entries[], contestants[], prizes[],
                   currentPrizeIndex, currentBatchIndex, status }
 ```
 
-**Identity (`contestantKey`)** is a composite of the columns the operator ticked as "identity columns" during import. Default for Malaysia IC-style data: `name | ic | phone`. If a row has no value for an identity column the empty string is used, so two rows with the same name+IC but one missing phone are treated as the same contestant (phone is confirmation, not required for identity).
+**Identity (`contestantKey`)** is a composite of the columns the operator ticked as "identity columns" during import. Default for Malaysia IC-style data: `name | ic | phone`. If a row has no value for an identity column the empty string is used, so two rows with the same name+IC but one missing phone are treated as the same contestant (phone is confirmation, not required for identity). Each field is normalized before key construction: trim leading/trailing whitespace, collapse internal whitespace to a single space, and lowercase. This means "John  Tan " and "john tan" collapse to the same contestant.
 
 **Status transitions:**
 - `setup` → `live` when operator clicks "Enter Live Mode" (requires entries loaded and ≥1 prize)
@@ -107,7 +107,7 @@ Four fixed regions, top to bottom:
      - During spin: disabled, `DRAWING…`
      - After spin landed: `✓ CONTINUE →`
    - Right (small controls):
-     - Batch size override (dropdown, styled as a plain counter "20 ▾" so it reads as info not a menu to the audience)
+     - Batch size override (dropdown with the same options as setup: 1 / 2 / 3 / 5 / 10 / 20, capped at remaining in prize; styled as a plain counter "20 ▾" so it reads as info not a menu to the audience)
      - ↺ Re-draw (visible only between spin landing and Continue click)
      - ⏹ Exit to Setup (confirm dialog)
      - 📥 Download Winners
@@ -135,12 +135,12 @@ Four fixed regions, top to bottom:
 - All their entries re-enter the pool automatically.
 - Only allowed between "spin landed" and "Continue". Permanent after Continue.
 
-**Pool exhaustion (edge case):** if `pool.size < batch size`, draw only `pool.size` winners and show a non-blocking banner on the live screen. The user said this won't happen in practice, but handling is minimal and safe.
+**Pool exhaustion (edge case):** if `pool.size < batch size`, draw only `pool.size` winners and show a non-blocking banner on the live screen. If the pool empties before a prize's quantity is satisfied, the remaining tiles for that prize are skipped, the prize is marked done with its partial winner list, and the event proceeds to the next prize (or to `status: done` if it was the last). The user said this won't happen in practice, but handling is minimal and safe.
 
 ## Persistence & Export
 
 **Autosave (localStorage):**
-- Full `EventState` serialized on every mutation (debounced ~250ms to avoid thrash during typing).
+- Full `EventState` serialized on every mutation. A single global debounce of ~250ms (not per-field) coalesces bursts of input (e.g., typing in the event title) into one write per quiet period.
 - Loaded on page init; if present, the operator resumes exactly where they left off, including mid-event.
 
 **JSON export/import** (kept from current app):
