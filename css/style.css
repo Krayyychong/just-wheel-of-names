@@ -412,3 +412,56 @@ body.view-live  .top-bar { display: none; }
   box-shadow: 0 8px 24px rgba(255, 51, 102, 0.5);
 }
 .next-btn.final { background: #1f2937; box-shadow: 0 6px 20px rgba(0,0,0,0.25); }
+
+/* ============================================================
+   Slot picker (single winner)
+   ============================================================ */
+.slot-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #0f0f12;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.slot-stage::before,
+.slot-stage::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0;
+  height: 30%;
+  z-index: 3;
+  pointer-events: none;
+}
+.slot-stage::before { top: 0; background: linear-gradient(to bottom, #0f0f12, transparent); }
+.slot-stage::after  { bottom: 0; background: linear-gradient(to top, #0f0f12, transparent); }
+.slot-band {
+  position: absolute; left: 0; right: 0;
+  top: 35%; height: 30%;
+  border-top: 3px solid #f59e0b;
+  border-bottom: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+  z-index: 1;
+  pointer-events: none;
+}
+.slot-strip {
+  position: absolute;
+  left: 0; right: 0;
+  top: 35%;
+  transform: translateY(0);
+  transition: transform 4s cubic-bezier(.12,.72,.18,1);
+}
+.slot-row {
+  height: var(--slot-row-height, 80px);
+  display: flex; align-items: center; justify-content: center;
+  color: #ddd;
+  font-size: 2.4rem;
+  font-weight: 600;
+}
+.slot-row.winner { color: #f59e0b; }
+.slot-row .suffix {
+  font-size: 1rem;
+  color: #888;
+  margin-left: 0.6rem;
+  font-weight: 400;
+}
