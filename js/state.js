@@ -100,3 +100,15 @@ export function isEventComplete(state) {
   if (state.prizes.length === 0) return false;
   return state.prizes.every(p => winnersDrawnForPrize(p) >= p.quantity);
 }
+
+let _saveTimer = null;
+let _pendingState = null;
+export function debouncedSave(state, delay = 250) {
+  _pendingState = state;
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => {
+    saveState(_pendingState);
+    _saveTimer = null;
+    _pendingState = null;
+  }, delay);
+}

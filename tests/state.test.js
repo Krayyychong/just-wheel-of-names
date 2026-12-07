@@ -276,3 +276,26 @@ describe('winnersDrawnForPrize / remainingForPrize', () => {
     expect(remainingForPrize(p)).toBe(6);
   });
 });
+
+import { vi } from 'vitest';
+import { debouncedSave } from '../js/state.js';
+
+describe('debouncedSave', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  it('coalesces multiple rapid calls into one write', () => {
+    const s1 = { ...createEmptyState(), title: 'v1' };
+    const s2 = { ...createEmptyState(), title: 'v2' };
+    const s3 = { ...createEmptyState(), title: 'v3' };
+    debouncedSave(s1);
+    debouncedSave(s2);
+    debouncedSave(s3);
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    vi.advanceTimersByTime(250);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).title).toBe('v3');
+    vi.useRealTimers();
+  });
+});
