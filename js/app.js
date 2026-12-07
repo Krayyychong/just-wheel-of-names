@@ -18,20 +18,14 @@ function updateNavState() {
 }
 
 function switchView(view) {
-  if (view === 'live' && !hasSetup()) {
-    return; // Guard: can't open Live without setup.
-  }
+  if (view === 'live' && !hasSetup()) return;
   document.body.className = 'view-' + view;
-  document.querySelectorAll('.view-toggle button').forEach((btn) => {
+  document.querySelectorAll('.view-toggle button').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
   if (view === 'live') {
-    if (!liveStarted) {
-      initLive(state);
-      liveStarted = true;
-    } else {
-      syncLive(state);
-    }
+    if (!liveStarted) { initLive(state); liveStarted = true; }
+    else { syncLive(state); }
   }
 }
 
@@ -40,16 +34,15 @@ initSetup(state, {
   onStateChange: updateNavState,
 });
 
-document.querySelectorAll('[data-view]').forEach((btn) => {
+document.querySelectorAll('[data-view]').forEach(btn => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
 
 updateNavState();
 
-// Resume mid-event: if winners exist and prizes remain, land on Live view.
-if (
-  state.winners.length > 0 &&
-  state.currentPrizeIndex < state.prizes.length
-) {
+const anyProgress = state.prizes.some(p => p.drawn && p.drawn.length > 0);
+const allComplete = state.prizes.length > 0 &&
+  state.prizes.every(p => (p.drawn || []).reduce((s, b) => s + b.winnerKeys.length, 0) >= p.quantity);
+if (anyProgress && !allComplete && hasSetup()) {
   switchView('live');
 }
