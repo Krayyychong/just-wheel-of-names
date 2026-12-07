@@ -29,3 +29,17 @@ export function loadState() {
 export function saveState(state) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
+
+export function currentPool(state) {
+  const excludedKeys = new Set(
+    state.contestants.filter(c => c.prizeWonId !== null).map(c => c.key)
+  );
+  return state.entries.filter(e => !excludedKeys.has(e.contestantKey));
+}
+
+export function pickWeightedWinner(state) {
+  const pool = currentPool(state);
+  if (pool.length === 0) throw new Error('Pool is empty — no eligible contestants');
+  const idx = Math.floor(Math.random() * pool.length);
+  return pool[idx];
+}
