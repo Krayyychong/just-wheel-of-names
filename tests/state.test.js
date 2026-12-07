@@ -7,6 +7,7 @@ import {
   STORAGE_KEY,
   currentPool,
   pickWeightedWinner,
+  drawBatch,
 } from '../js/state.js';
 
 describe('createEmptyState', () => {
@@ -127,5 +128,83 @@ describe('pickWeightedWinner', () => {
   it('throws when pool is empty', () => {
     const s = { entries: [], contestants: [] };
     expect(() => pickWeightedWinner(s)).toThrow();
+  });
+});
+
+describe('drawBatch', () => {
+  function makeState() {
+    const entries = [];
+    const contestants = [];
+    for (let i = 0; i < 10; i++) {
+      const key = 'c' + i;
+      entries.push({ id: i, row: { Name: 'Name' + i }, contestantKey: key });
+      contestants.push({ key, displayName: 'Name' + i, displaySuffix: '', entryIds: [i], prizeWonId: null });
+    }
+    return {
+      entries,
+      contestants,
+      prizes: [{ id: 'pz1', name: 'Consolation', description: '', quantity: 5, defaultBatchSize: 5, drawn: [] }],
+      currentPrizeIndex: 0,
+      currentBatchIndex: 0,
+    };
+  }
+
+  it('draws N unique contestants and marks them with the prize id', () => {
+    const s = makeState();
+    const result = drawBatch(s, 5);
+    expect(result.winners).toHaveLength(5);
+    const keys = result.winners.map(w => w.contestantKey);
+    expect(new Set(keys).size).toBe(5);
+    for (const key of keys) {
+      const c = s.contestants.find(x => x.key === key);
+      expect(c.prizeWonId).toBe('pz1');
+    }
+  });
+
+  it('records the batch in prize.drawn with a timestamp', () => {
+    const s = makeState();
+    drawBatch(s, 3);
+    expect(s.prizes[0].drawn).toHaveLength(1);
+    expect(s.prizes[0].drawn[0].batchIndex).toBe(0);
+    expect(s.prizes[0].drawn[0].winnerKeys).toHaveLength(3);
+    expect(typeof s.prizes[0].drawn[0].timestamp).toBe('number');
+  });
+
+  it('increments currentBatchIndex', () => {
+    const s = makeState();
+    drawBatch(s, 2);
+    expect(s.currentBatchIndex).toBe(1);
+    drawBatch(s, 2);
+    expect(s.currentBatchIndex).toBe(2);
+  });
+
+  it('caps batch size at pool.size (pool exhaustion)', () => {
+    const s = makeState();
+    for (let i = 0; i < 7; i++) s.contestants[i].prizeWonId = 'other';
+    const result = drawBatch(s, 5);
+    expect(result.winners).toHaveLength(3);
+    expect(result.poolExhausted).toBe(true);
+  });
+
+  it('prevents the same contestant from winning twice within a batch (weighted case)', () => {
+    const entries = [];
+    for (let i = 0; i < 100; i++) entries.push({ id: i, row: {}, contestantKey: 'heavy' });
+    entries.push({ id: 100, row: {}, contestantKey: 'a' });
+    entries.push({ id: 101, row: {}, contestantKey: 'b' });
+    entries.push({ id: 102, row: {}, contestantKey: 'c' });
+    const contestants = [
+      { key: 'heavy', entryIds: Array.from({length: 100}, (_, i) => i), prizeWonId: null },
+      { key: 'a', entryIds: [100], prizeWonId: null },
+      { key: 'b', entryIds: [101], prizeWonId: null },
+      { key: 'c', entryIds: [102], prizeWonId: null },
+    ];
+    const s = {
+      entries, contestants,
+      prizes: [{ id: 'pz1', name: 'P', description: '', quantity: 4, defaultBatchSize: 4, drawn: [] }],
+      currentPrizeIndex: 0, currentBatchIndex: 0,
+    };
+    const result = drawBatch(s, 4);
+    const keys = result.winners.map(w => w.contestantKey);
+    expect(new Set(keys).size).toBe(4);
   });
 });

@@ -43,3 +43,31 @@ export function pickWeightedWinner(state) {
   const idx = Math.floor(Math.random() * pool.length);
   return pool[idx];
 }
+
+export function drawBatch(state, requestedSize) {
+  const prize = state.prizes[state.currentPrizeIndex];
+  if (!prize) throw new Error('No current prize');
+
+  const winners = [];
+  let poolExhausted = false;
+  for (let i = 0; i < requestedSize; i++) {
+    const pool = currentPool(state);
+    if (pool.length === 0) {
+      poolExhausted = true;
+      break;
+    }
+    const winnerEntry = pool[Math.floor(Math.random() * pool.length)];
+    const contestant = state.contestants.find(c => c.key === winnerEntry.contestantKey);
+    contestant.prizeWonId = prize.id;
+    winners.push(winnerEntry);
+  }
+
+  prize.drawn.push({
+    batchIndex: state.currentBatchIndex,
+    winnerKeys: winners.map(w => w.contestantKey),
+    timestamp: Date.now(),
+  });
+  state.currentBatchIndex += 1;
+
+  return { winners, poolExhausted };
+}
