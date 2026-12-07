@@ -631,3 +631,147 @@ body.view-live  .top-bar { display: none; }
   font-weight: 500;
 }
 .add-prize:hover { color: #ff3366; border-color: #ff3366; background: rgba(255, 51, 102, 0.03); }
+
+/* ============================================================
+   Live view — redesign
+   ============================================================ */
+body.view-live {
+  background: #0a0a0d;
+  overflow: hidden;
+}
+body.view-live .top-bar { display: none; }
+
+.live-view {
+  display: none;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  background: #0a0a0d;
+  color: #eee;
+  overflow: hidden;
+}
+body.view-live .live-view { display: flex; }
+
+.live-header {
+  flex-shrink: 0;
+  text-align: center;
+  padding: 1rem 2rem 0.5rem;
+  background: linear-gradient(90deg, #7c2d12, #c2410c);
+  color: #fff;
+}
+.live-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.live-progress {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  margin-top: 0.2rem;
+}
+
+.prize-bar {
+  flex-shrink: 0;
+  text-align: center;
+  padding: 0.6rem 2rem;
+  border-bottom: 1px solid #222;
+}
+.prize-bar .prize-name {
+  color: #f59e0b;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.prize-bar .prize-desc {
+  color: #888;
+  font-size: 0.9rem;
+  margin-top: 0.2rem;
+}
+
+.stage {
+  flex: 1;
+  margin: 1rem 2rem;
+  position: relative;
+  min-height: 0;
+}
+
+.banner {
+  flex-shrink: 0;
+  background: #7f1d1d;
+  color: #fff;
+  padding: 0.5rem 2rem;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.live-controls {
+  flex-shrink: 0;
+  background: #141418;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #222;
+  gap: 1rem;
+}
+.controls-left { color: #888; font-size: 0.8rem; min-width: 12rem; }
+.controls-center { display: flex; justify-content: center; }
+.controls-right { display: flex; gap: 0.5rem; align-items: center; min-width: 12rem; justify-content: flex-end; }
+
+.btn-primary {
+  background: #f59e0b;
+  color: #000;
+  border: none;
+  padding: 0.75rem 2.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-ghost {
+  background: #2a2a30;
+  color: #ccc;
+  border: 1px solid #3a3a40;
+  padding: 0.45rem 0.9rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.btn-ghost:hover { background: #3a3a40; }
+.batch-override {
+  background: #2a2a30;
+  color: #ccc;
+  border: 1px solid #3a3a40;
+  padding: 0.45rem 0.9rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-family: inherit;
+}
+
+.eoe-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.eoe-card {
+  background: #141418;
+  border: 2px solid #f59e0b;
+  border-radius: 12px;
+  padding: 3rem;
+  text-align: center;
+  max-width: 500px;
+}
+.eoe-card h1 {
+  color: #f59e0b;
+  font-size: 2rem;
+  margin-bottom: 1rem;
+  letter-spacing: 3px;
+}
+.eoe-card p { color: #ccc; margin-bottom: 1.5rem; }
+.eoe-card button { display: block; margin: 0.5rem auto; min-width: 250px; }
