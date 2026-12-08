@@ -799,16 +799,37 @@ body.view-live .live-view { display: flex; }
 }
 .confetti-piece {
   position: absolute;
-  top: -20px;
-  width: 10px;
-  height: 14px;
+  left: var(--origin-x, 50%);
+  bottom: var(--origin-y, 0);
+  width: var(--w, 8px);
+  height: var(--h, 14px);
   border-radius: 2px;
+  transform-origin: center;
   opacity: 0;
   will-change: transform, opacity;
-  animation: confetti-fall 1800ms cubic-bezier(.2,.65,.3,1) forwards;
+  animation: popper-arc var(--dur, 2000ms) cubic-bezier(.22,.7,.35,1) forwards;
+  animation-delay: var(--delay, 0ms);
 }
-@keyframes confetti-fall {
-  0%   { opacity: 0; transform: translate3d(0,-10px,0) rotate(0deg) scale(0.6); }
-  10%  { opacity: 1; }
-  100% { opacity: 0.9; transform: translate3d(var(--dx,0px), var(--dy,100vh), 0) rotate(var(--rot,720deg)) scale(1); }
+.confetti-piece.ribbon {
+  border-radius: 1px;
+}
+.confetti-piece.circle {
+  border-radius: 50%;
+}
+@keyframes popper-arc {
+  0% {
+    opacity: 0;
+    transform: translate(0,0) rotate(0deg) scale(0.6);
+  }
+  8% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: translate(calc(var(--dx, 0px) * 0.55), var(--peak, -200px)) rotate(calc(var(--rot, 540deg) * 0.5)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 400px)) rotate(var(--rot, 540deg)) scale(1);
+  }
 }

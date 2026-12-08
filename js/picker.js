@@ -1,35 +1,63 @@
-const CONFETTI_COLORS = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#eab308'];
+const CONFETTI_COLORS = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#eab308', '#ffffff'];
 
-export function burstConfetti(stageEl, count = 80) {
+function spawnBurst(layer, originX, originY, direction, count) {
+  const w = layer.clientWidth;
+  const h = layer.clientHeight;
+  for (let i = 0; i < count; i++) {
+    const piece = document.createElement('div');
+    const shape = Math.random();
+    if (shape < 0.5) piece.className = 'confetti-piece ribbon';
+    else if (shape < 0.8) piece.className = 'confetti-piece';
+    else piece.className = 'confetti-piece circle';
+
+    const angle = (direction - 50 + Math.random() * 100) * Math.PI / 180;
+    const velocity = 420 + Math.random() * 480;
+    const dx = Math.cos(angle) * velocity;
+    const upwardBoost = 180 + Math.random() * 260;
+    const peak = -(Math.abs(Math.sin(angle)) * velocity * 0.7 + upwardBoost);
+    const dy = h + 80;
+    const rot = (Math.random() * 1600) - 800;
+    const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+    const delay = Math.random() * 120;
+    const duration = 1800 + Math.random() * 900;
+
+    const isRibbon = piece.classList.contains('ribbon');
+    const isCircle = piece.classList.contains('circle');
+    if (isRibbon) {
+      piece.style.setProperty('--w', (3 + Math.random() * 2) + 'px');
+      piece.style.setProperty('--h', (14 + Math.random() * 14) + 'px');
+    } else if (isCircle) {
+      const s = 5 + Math.random() * 5;
+      piece.style.setProperty('--w', s + 'px');
+      piece.style.setProperty('--h', s + 'px');
+    } else {
+      piece.style.setProperty('--w', (6 + Math.random() * 4) + 'px');
+      piece.style.setProperty('--h', (8 + Math.random() * 6) + 'px');
+    }
+
+    piece.style.setProperty('--origin-x', originX + 'px');
+    piece.style.setProperty('--origin-y', originY + 'px');
+    piece.style.setProperty('--dx', dx + 'px');
+    piece.style.setProperty('--dy', dy + 'px');
+    piece.style.setProperty('--peak', peak + 'px');
+    piece.style.setProperty('--rot', rot + 'deg');
+    piece.style.setProperty('--dur', duration + 'ms');
+    piece.style.setProperty('--delay', delay + 'ms');
+    piece.style.background = color;
+    piece.style.boxShadow = '0 0 1px rgba(0,0,0,0.3)';
+    layer.appendChild(piece);
+  }
+}
+
+export function burstConfetti(stageEl, totalCount = 120) {
   const layer = document.createElement('div');
   layer.className = 'confetti-layer';
   stageEl.appendChild(layer);
   const w = stageEl.clientWidth;
-  for (let i = 0; i < count; i++) {
-    const piece = document.createElement('div');
-    piece.className = 'confetti-piece';
-    const left = Math.random() * w;
-    const dx = (Math.random() - 0.5) * 300;
-    const dy = stageEl.clientHeight + 40;
-    const rot = (Math.random() * 1440) - 720;
-    const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
-    const delay = Math.random() * 300;
-    const duration = 1400 + Math.random() * 1000;
-    piece.style.left = left + 'px';
-    piece.style.background = color;
-    piece.style.animationDelay = delay + 'ms';
-    piece.style.animationDuration = duration + 'ms';
-    piece.style.setProperty('--dx', dx + 'px');
-    piece.style.setProperty('--dy', dy + 'px');
-    piece.style.setProperty('--rot', rot + 'deg');
-    if (Math.random() < 0.3) {
-      piece.style.width = '6px';
-      piece.style.height = '6px';
-      piece.style.borderRadius = '50%';
-    }
-    layer.appendChild(piece);
-  }
-  setTimeout(() => layer.remove(), 2800);
+  const perSide = Math.ceil(totalCount / 2);
+  spawnBurst(layer, w * 0.08, 20, 60, perSide);
+  spawnBurst(layer, w * 0.92, 20, 120, perSide);
+  setTimeout(() => layer.remove(), 3200);
 }
 
 export function gridShapeForBatchSize(n) {
