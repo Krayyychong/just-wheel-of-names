@@ -214,7 +214,7 @@ function wireAddPrize() {
       id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6),
       name: '',
       description: '',
-      quantity: 1,
+      quantity: null,
       defaultBatchSize: 1,
       drawn: [],
     });
@@ -260,24 +260,28 @@ function buildPrizeCard(prize, idx) {
   card.appendChild(descInput);
 
   const qtyInput = document.createElement('input');
-  qtyInput.type = 'number';
-  qtyInput.min = '1';
-  qtyInput.value = prize.quantity;
+  qtyInput.type = 'text';
+  qtyInput.inputMode = 'numeric';
+  qtyInput.placeholder = 'Qty';
+  qtyInput.value = prize.quantity == null ? '' : String(prize.quantity);
   qtyInput.addEventListener('input', (e) => {
-    const n = Math.max(1, parseInt(e.target.value, 10) || 1);
-    prize.quantity = n;
-    if (prize.defaultBatchSize > n) {
-      const allowed = BATCH_OPTIONS.filter(o => o <= n);
+    const raw = e.target.value.replace(/[^\d]/g, '');
+    prize.quantity = raw === '' ? null : parseInt(raw, 10);
+    if (prize.quantity && prize.defaultBatchSize > prize.quantity) {
+      const allowed = BATCH_OPTIONS.filter(o => o <= prize.quantity);
       prize.defaultBatchSize = allowed.pop() || 1;
     }
-    renderPrizes();
+    renderValidation();
     debouncedSave(state);
-    onStateChangeCb();
+  });
+  qtyInput.addEventListener('blur', () => {
+    renderPrizes();
   });
   card.appendChild(qtyInput);
 
   const batchSel = document.createElement('select');
-  const allowed = BATCH_OPTIONS.filter(o => o <= prize.quantity);
+  const cap = prize.quantity && prize.quantity > 0 ? prize.quantity : 1;
+  const allowed = BATCH_OPTIONS.filter(o => o <= cap);
   if (allowed.length === 0) allowed.push(1);
   for (const n of allowed) {
     const opt = document.createElement('option');
@@ -289,7 +293,7 @@ function buildPrizeCard(prize, idx) {
     prize.defaultBatchSize = parseInt(e.target.value, 10);
     debouncedSave(state);
   });
-  if (prize.quantity === 1) {
+  if (cap === 1) {
     batchSel.style.visibility = 'hidden';
     prize.defaultBatchSize = 1;
   }
@@ -313,9 +317,11 @@ function renderValidation() {
   const errors = [];
   state.prizes.forEach((p, i) => {
     if (!p.name.trim()) errors.push(`Prize ${i + 1} needs a name`);
-    if (p.quantity < 1) errors.push(`Prize "${p.name || i + 1}" needs quantity ≥ 1`);
+    if (p.quantity == null || p.quantity < 1) {
+      errors.push(`Prize ${i + 1} ("${p.name || 'unnamed'}") needs a quantity (minimum 1)`);
+    }
   });
-  const totalPrizeQty = state.prizes.reduce((s, p) => s + p.quantity, 0);
+  const totalPrizeQty = state.prizes.reduce((s, p) => s + (p.quantity || 0), 0);
   if (state.entries.length > 0 && totalPrizeQty > state.contestants.length) {
     errors.push(`Total prize quantity (${totalPrizeQty}) exceeds unique contestants (${state.contestants.length})`);
   }
