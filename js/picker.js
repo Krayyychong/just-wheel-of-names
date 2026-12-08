@@ -1,3 +1,37 @@
+const CONFETTI_COLORS = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#eab308'];
+
+export function burstConfetti(stageEl, count = 80) {
+  const layer = document.createElement('div');
+  layer.className = 'confetti-layer';
+  stageEl.appendChild(layer);
+  const w = stageEl.clientWidth;
+  for (let i = 0; i < count; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    const left = Math.random() * w;
+    const dx = (Math.random() - 0.5) * 300;
+    const dy = stageEl.clientHeight + 40;
+    const rot = (Math.random() * 1440) - 720;
+    const color = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+    const delay = Math.random() * 300;
+    const duration = 1400 + Math.random() * 1000;
+    piece.style.left = left + 'px';
+    piece.style.background = color;
+    piece.style.animationDelay = delay + 'ms';
+    piece.style.animationDuration = duration + 'ms';
+    piece.style.setProperty('--dx', dx + 'px');
+    piece.style.setProperty('--dy', dy + 'px');
+    piece.style.setProperty('--rot', rot + 'deg');
+    if (Math.random() < 0.3) {
+      piece.style.width = '6px';
+      piece.style.height = '6px';
+      piece.style.borderRadius = '50%';
+    }
+    layer.appendChild(piece);
+  }
+  setTimeout(() => layer.remove(), 2800);
+}
+
 export function gridShapeForBatchSize(n) {
   if (n <= 5) return { cols: n, rows: 1 };
   const cols = 5;
