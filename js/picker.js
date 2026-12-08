@@ -1,3 +1,5 @@
+import { playTick, playWinChime, startTickSequence } from './sfx.js';
+
 const CONFETTI_COLORS = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#eab308', '#ffffff'];
 
 function spawnBurst(layer, originX, originY, direction, count) {
@@ -112,6 +114,11 @@ export function renderSlotPicker(stageEl, pool, winner) {
       strip.style.transform = `translateY(${translateY}px)`;
       const winnerRow = strip.children[winnerIndex];
       winnerRow.classList.add('winner');
+      const stopTicks = startTickSequence(3800, 35, 240);
+      setTimeout(() => {
+        stopTicks();
+        playWinChime();
+      }, 3900);
       setTimeout(resolve, 4100);
     });
   });
@@ -155,6 +162,8 @@ export function renderFlashGrid(stageEl, pool, winners) {
     intervals.push(iv);
   });
 
+  const stopTicks = startTickSequence(CYCLE_DURATION_MS, 40, 180);
+
   return new Promise(resolve => {
     tiles.forEach((t, i) => {
       setTimeout(() => {
@@ -163,8 +172,11 @@ export function renderFlashGrid(stageEl, pool, winners) {
         t.nm.textContent = w.displayName;
         t.suf.textContent = w.displaySuffix ? `(${w.displaySuffix})` : '';
         t.el.classList.add('landed');
+        playTick(0.7 + i * 0.05);
         if (i === tiles.length - 1) {
-          setTimeout(resolve, 200);
+          stopTicks();
+          playWinChime();
+          setTimeout(resolve, 250);
         }
       }, CYCLE_DURATION_MS + i * STAGGER_MS);
     });

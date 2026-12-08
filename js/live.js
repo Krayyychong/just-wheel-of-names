@@ -10,6 +10,7 @@ import {
   createEmptyState,
 } from './state.js';
 import { renderSlotPicker, renderFlashGrid, burstConfetti } from './picker.js';
+import { playPopper } from './sfx.js';
 import { buildWinnersWorkbook, winnersFilename, downloadWorkbook } from './xlsx-io.js';
 
 let state;
@@ -203,6 +204,7 @@ async function onDrawOrContinue() {
     await renderFlashGrid(stage, uniquePool, winnersAsContestants);
   }
   burstConfetti(stage, n === 1 ? 60 : Math.min(40 + n * 6, 160));
+  playPopper();
 
   if (result.poolExhausted && winnersDrawnForPrize(currentPrize()) < currentPrize().quantity) {
     const banner = document.getElementById('live-banner');
