@@ -2,6 +2,7 @@ import {
   createEmptyState,
   saveState,
   debouncedSave,
+  isEventComplete,
 } from './state.js';
 import {
   downloadStateAsFile,
@@ -340,28 +341,28 @@ function renderFooterActions(noErrors) {
   const container = document.getElementById('footer-actions');
   container.innerHTML = '';
   const canStart = noErrors && state.entries.length > 0 && state.prizes.length > 0;
-  const hasProgress = state.prizes.some(p => p.drawn && p.drawn.length > 0);
+  const hasAnyDrawn = state.prizes.some(p => p.drawn && p.drawn.length > 0);
+  const allComplete = canStart && isEventComplete(state);
+  const midEvent = hasAnyDrawn && !allComplete;
 
-  if (hasProgress) {
+  const resetAndStart = () => {
+    state.prizes.forEach(p => { p.drawn = []; });
+    state.contestants.forEach(c => { c.prizeWonId = null; });
+    state.currentPrizeIndex = 0;
+    state.currentBatchIndex = 0;
+    saveState(state);
+    onStartEvent(state);
+  };
+
+  if (midEvent) {
     container.appendChild(makeBtn('Resume Event →', 'btn-go-live', canStart, () => onStartEvent(state)));
     container.appendChild(makeBtn('Start Over', 'btn-restart', canStart, () => {
       if (!confirm('This will clear all drawn winners. Continue?')) return;
-      state.prizes.forEach(p => { p.drawn = []; });
-      state.contestants.forEach(c => { c.prizeWonId = null; });
-      state.currentPrizeIndex = 0;
-      state.currentBatchIndex = 0;
-      saveState(state);
-      onStartEvent(state);
+      resetAndStart();
     }));
   } else {
-    container.appendChild(makeBtn('Enter Live Mode →', 'btn-go-live', canStart, () => {
-      state.prizes.forEach(p => { p.drawn = []; });
-      state.contestants.forEach(c => { c.prizeWonId = null; });
-      state.currentPrizeIndex = 0;
-      state.currentBatchIndex = 0;
-      saveState(state);
-      onStartEvent(state);
-    }));
+    const label = allComplete ? 'Start Over →' : 'Enter Live Mode →';
+    container.appendChild(makeBtn(label, 'btn-go-live', canStart, resetAndStart));
   }
 }
 
