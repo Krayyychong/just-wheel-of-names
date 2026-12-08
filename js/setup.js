@@ -355,6 +355,8 @@ function renderFooterActions(noErrors) {
     }));
   } else {
     container.appendChild(makeBtn('Enter Live Mode →', 'btn-go-live', canStart, () => {
+      state.prizes.forEach(p => { p.drawn = []; });
+      state.contestants.forEach(c => { c.prizeWonId = null; });
       state.currentPrizeIndex = 0;
       state.currentBatchIndex = 0;
       saveState(state);

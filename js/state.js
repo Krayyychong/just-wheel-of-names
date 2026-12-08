@@ -98,7 +98,11 @@ export function remainingForPrize(prize) {
 
 export function isEventComplete(state) {
   if (state.prizes.length === 0) return false;
-  return state.prizes.every(p => winnersDrawnForPrize(p) >= p.quantity);
+  return state.prizes.every(p => {
+    const qty = Number(p.quantity);
+    if (!qty || qty < 1) return false;
+    return winnersDrawnForPrize(p) >= qty;
+  });
 }
 
 let _saveTimer = null;
