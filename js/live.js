@@ -69,7 +69,8 @@ function renderCurrent() {
     renderEmpty();
     return;
   }
-  if (isEventComplete(state)) {
+  const hasAnyDrawn = state.prizes.some(p => (p.drawn || []).length > 0);
+  if (hasAnyDrawn && isEventComplete(state)) {
     renderEndOfEvent();
     return;
   }
