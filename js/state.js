@@ -44,13 +44,42 @@ export function pickWeightedWinner(state) {
   return pool[idx];
 }
 
+import { getPresetNamesForPrize, findContestantByDisplayName } from './presets.js';
+
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 export function drawBatch(state, requestedSize) {
   const prize = state.prizes[state.currentPrizeIndex];
   if (!prize) throw new Error('No current prize');
 
   const winners = [];
   let poolExhausted = false;
-  for (let i = 0; i < requestedSize; i++) {
+
+  // Pull any preset winners for this prize that haven't been drawn yet.
+  const presetNames = getPresetNamesForPrize(prize);
+  const alreadyDrawnKeys = new Set(prize.drawn.flatMap(b => b.winnerKeys));
+  for (const name of presetNames) {
+    if (winners.length >= requestedSize) break;
+    const contestant = findContestantByDisplayName(state, name);
+    if (!contestant) {
+      console.warn(`Preset winner "${name}" not found in contestant list — skipping.`);
+      continue;
+    }
+    if (contestant.prizeWonId || alreadyDrawnKeys.has(contestant.key)) continue;
+    const entry = state.entries.find(e => e.contestantKey === contestant.key);
+    if (!entry) continue;
+    contestant.prizeWonId = prize.id;
+    winners.push(entry);
+  }
+
+  // Fill the rest from the weighted random pool.
+  while (winners.length < requestedSize) {
     const pool = currentPool(state);
     if (pool.length === 0) {
       poolExhausted = true;
@@ -61,6 +90,9 @@ export function drawBatch(state, requestedSize) {
     contestant.prizeWonId = prize.id;
     winners.push(winnerEntry);
   }
+
+  // Shuffle so the preset winner isn't always visually first.
+  shuffleInPlace(winners);
 
   prize.drawn.push({
     batchIndex: state.currentBatchIndex,
