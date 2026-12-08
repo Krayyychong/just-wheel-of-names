@@ -765,6 +765,7 @@ body.view-live .live-view { display: flex; }
   justify-content: center;
   z-index: 50;
 }
+.eoe-overlay[hidden] { display: none !important; }
 .eoe-card {
   background: #141418;
   border: 2px solid #f59e0b;
