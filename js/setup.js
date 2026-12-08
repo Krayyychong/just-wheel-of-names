@@ -245,6 +245,7 @@ function buildPrizeCard(prize, idx) {
   nameInput.value = prize.name;
   nameInput.addEventListener('input', (e) => {
     prize.name = e.target.value;
+    renderValidation();
     debouncedSave(state); onStateChangeCb();
   });
   card.appendChild(nameInput);
