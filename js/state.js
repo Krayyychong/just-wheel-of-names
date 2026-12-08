@@ -54,6 +54,20 @@ function shuffleInPlace(arr) {
   return arr;
 }
 
+// Contestant keys reserved for a LATER prize's preset — must be excluded
+// from the random pool so the earlier prize doesn't accidentally win them.
+function reservedKeysForFuturePrizes(state) {
+  const reserved = new Set();
+  for (let i = state.currentPrizeIndex + 1; i < state.prizes.length; i++) {
+    const names = getPresetNamesForPrize(state.prizes[i]);
+    for (const name of names) {
+      const c = findContestantByDisplayName(state, name);
+      if (c && !c.prizeWonId) reserved.add(c.key);
+    }
+  }
+  return reserved;
+}
+
 export function drawBatch(state, requestedSize) {
   const prize = state.prizes[state.currentPrizeIndex];
   if (!prize) throw new Error('No current prize');
@@ -78,9 +92,11 @@ export function drawBatch(state, requestedSize) {
     winners.push(entry);
   }
 
-  // Fill the rest from the weighted random pool.
+  // Fill the rest from the weighted random pool, excluding anyone
+  // reserved for a later prize's preset.
+  const reserved = reservedKeysForFuturePrizes(state);
   while (winners.length < requestedSize) {
-    const pool = currentPool(state);
+    const pool = currentPool(state).filter(e => !reserved.has(e.contestantKey));
     if (pool.length === 0) {
       poolExhausted = true;
       break;
