@@ -78,7 +78,7 @@ export function renderSlotPicker(stageEl, pool, winner) {
   stripNames.push(winner);
 
   stageEl.innerHTML = '';
-  stageEl.className = 'slot-stage';
+  stageEl.classList.add('slot-stage');
   stageEl.style.setProperty('--slot-row-height', rowHeightPx);
 
   const band = document.createElement('div');
@@ -121,7 +121,7 @@ export function renderFlashGrid(stageEl, pool, winners) {
   const n = winners.length;
   const { cols, rows } = gridShapeForBatchSize(n);
   stageEl.innerHTML = '';
-  stageEl.className = '';
+  stageEl.classList.remove('slot-stage');
   const grid = document.createElement('div');
   grid.className = 'tile-grid';
   grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;

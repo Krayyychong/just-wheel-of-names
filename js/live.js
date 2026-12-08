@@ -96,7 +96,9 @@ function renderCurrent() {
   document.getElementById('redraw-btn').hidden = !awaitingContinue;
 
   if (!awaitingContinue) {
-    document.getElementById('stage').innerHTML = '';
+    const stageEl = document.getElementById('stage');
+    stageEl.innerHTML = '';
+    stageEl.classList.remove('slot-stage');
   }
   document.getElementById('live-banner').hidden = true;
 }
