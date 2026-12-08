@@ -144,3 +144,21 @@ describe('winnersFilename', () => {
     expect(name).toMatch(/^event-winners-/);
   });
 });
+
+describe('parseWorkbookBytes with title rows', () => {
+  it('skips leading title/metadata rows and finds the real header row', () => {
+    const bytes = makeWorkbookBytes([
+      ['HEINZ Great Taste Contest'],
+      ['Contest No: 011-3302 6020'],
+      ['Product: HEINZ'],
+      [''],
+      ['No', 'Name', 'Contact', 'IC'],
+      ['1', 'Alice', '019-111', '900101-14-1234'],
+      ['2', 'Bob', '019-222', '910202-10-5678'],
+    ]);
+    const result = parseWorkbookBytes(bytes);
+    expect(result.headers).toEqual(['No', 'Name', 'Contact', 'IC']);
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toMatchObject({ Name: 'Alice', IC: '900101-14-1234' });
+  });
+});

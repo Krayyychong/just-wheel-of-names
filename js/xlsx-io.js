@@ -5,6 +5,22 @@ function getXLSX() {
   throw new Error('XLSX library not available. Load it via <script> or set globalThis.XLSX.');
 }
 
+const HEADER_HINTS = [
+  /^name$/i, /^full\s*name$/i, /^participant$/i,
+  /^ic$/i, /^nric$/i, /^ic\s*(no|number|num)$/i, /^identity/i,
+  /^phone$/i, /^contact$/i, /^mobile$/i, /^tel/i, /^hp$/i,
+  /^email$/i,
+];
+
+function rowLooksLikeHeader(row) {
+  const nonEmpty = row.filter(c => String(c ?? '').trim() !== '');
+  if (nonEmpty.length < 2) return false;
+  return nonEmpty.some(c => {
+    const str = String(c).trim();
+    return HEADER_HINTS.some(p => p.test(str));
+  });
+}
+
 export function parseWorkbookBytes(bytes) {
   const XLSX = getXLSX();
   const wb = XLSX.read(bytes, { type: 'array' });
@@ -12,8 +28,14 @@ export function parseWorkbookBytes(bytes) {
   const sheet = wb.Sheets[sheetName];
   const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   if (aoa.length === 0) return { headers: [], rows: [] };
-  const headers = aoa[0].map(h => String(h ?? '').trim());
-  const rows = aoa.slice(1).map(row => {
+
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(20, aoa.length); i++) {
+    if (rowLooksLikeHeader(aoa[i])) { headerRowIdx = i; break; }
+  }
+
+  const headers = aoa[headerRowIdx].map(h => String(h ?? '').trim());
+  const rows = aoa.slice(headerRowIdx + 1).map(row => {
     const obj = {};
     headers.forEach((h, i) => { obj[h] = row[i] ?? ''; });
     return obj;
