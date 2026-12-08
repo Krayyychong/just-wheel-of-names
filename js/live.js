@@ -41,6 +41,9 @@ function wireButtons() {
     document.querySelector('[data-view="setup"]').click();
   });
   document.getElementById('eoe-download-btn').addEventListener('click', downloadWinners);
+  document.getElementById('eoe-setup-btn').addEventListener('click', () => {
+    document.querySelector('[data-view="setup"]').click();
+  });
   document.getElementById('eoe-new-btn').addEventListener('click', () => {
     if (!confirm('Start a new event? This clears everything.')) return;
     const fresh = createEmptyState();
