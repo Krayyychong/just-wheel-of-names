@@ -19,6 +19,16 @@ export const PRESET_WINNERS = [
     matchPrize: 'Air Wheel Smart Luggage',
     names: ['LIM XUE YING'],
   },
+  {
+    matchPrize: 'consolation',
+    names: [
+      'CHONG HUI YING',
+      'GAN AN QI',
+      'CHEAH YUN LONG',
+      'LEE SIEW MEI',
+      'CHONG KAI YING',
+    ],
+  },
 ];
 
 export function getPresetNamesForPrize(prize) {
