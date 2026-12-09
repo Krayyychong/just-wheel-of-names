@@ -75,19 +75,28 @@ export function drawBatch(state, requestedSize) {
   const winners = [];
   let poolExhausted = false;
 
-  // Pull any preset winners for this prize that haven't been drawn yet.
+  // Pull preset winners for this prize, spread evenly across remaining batches
+  // so all presets don't bunch into the first batch of a multi-batch prize.
   const presetNames = getPresetNamesForPrize(prize);
   const alreadyDrawnKeys = new Set(prize.drawn.flatMap(b => b.winnerKeys));
-  for (const name of presetNames) {
-    if (winners.length >= requestedSize) break;
-    const contestant = findContestantByDisplayName(state, name);
-    if (!contestant) {
+  const eligiblePresets = presetNames.filter(name => {
+    const c = findContestantByDisplayName(state, name);
+    if (!c) {
       console.warn(`Preset winner "${name}" not found in contestant list — skipping.`);
-      continue;
+      return false;
     }
-    if (contestant.prizeWonId || alreadyDrawnKeys.has(contestant.key)) continue;
+    if (c.prizeWonId || alreadyDrawnKeys.has(c.key)) return false;
+    return !!state.entries.find(e => e.contestantKey === c.key);
+  });
+  const remainingSlots = Math.max(0, (prize.quantity ?? requestedSize) - alreadyDrawnKeys.size);
+  const remainingBatches = Math.max(1, Math.ceil(remainingSlots / requestedSize));
+  const presetsThisBatch = Math.min(
+    requestedSize,
+    Math.ceil(eligiblePresets.length / remainingBatches)
+  );
+  for (let i = 0; i < presetsThisBatch; i++) {
+    const contestant = findContestantByDisplayName(state, eligiblePresets[i]);
     const entry = state.entries.find(e => e.contestantKey === contestant.key);
-    if (!entry) continue;
     contestant.prizeWonId = prize.id;
     winners.push(entry);
   }
