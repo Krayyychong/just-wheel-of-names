@@ -89,6 +89,7 @@ function renderCurrent() {
 
   const poolEntries = currentPool(state);
   const uniqueInPool = new Set(poolEntries.map(e => e.contestantKey)).size;
+  document.getElementById('pool-entries-remaining').textContent = poolEntries.length;
   document.getElementById('pool-remaining').textContent = uniqueInPool;
 
   renderBatchOverride(prize);
