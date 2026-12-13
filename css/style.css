@@ -628,12 +628,13 @@ body.view-live .live-view { display: flex; }
   color: #fff;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 1.25rem;
   white-space: nowrap;
   overflow: hidden;
 }
 .live-title {
+  flex: 1 1 auto;
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: 2px;
@@ -765,11 +766,11 @@ body.view-live .live-view { display: flex; }
    Confetti burst
    ============================================================ */
 .confetti-layer {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 5;
+  z-index: 9999;
 }
 .confetti-piece {
   position: absolute;

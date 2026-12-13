@@ -51,11 +51,11 @@ function spawnBurst(layer, originX, originY, direction, count) {
   }
 }
 
-export function burstConfetti(stageEl, totalCount = 120) {
+export function burstConfetti(_stageEl, totalCount = 120) {
   const layer = document.createElement('div');
   layer.className = 'confetti-layer';
-  stageEl.appendChild(layer);
-  const w = stageEl.clientWidth;
+  document.body.appendChild(layer);
+  const w = layer.clientWidth;
   const perSide = Math.ceil(totalCount / 2);
   spawnBurst(layer, w * 0.08, 20, 60, perSide);
   spawnBurst(layer, w * 0.92, 20, 120, perSide);
