@@ -9,7 +9,7 @@ import {
   saveState,
   createEmptyState,
 } from './state.js';
-import { renderSlotPicker, renderFlashGrid, burstConfetti } from './picker.js';
+import { renderFlashGrid, burstConfetti } from './picker.js';
 import { playPopper } from './sfx.js';
 import { buildWinnersWorkbook, winnersFilename, downloadWorkbook } from './xlsx-io.js';
 
@@ -98,9 +98,7 @@ function renderCurrent() {
   document.getElementById('redraw-btn').hidden = !awaitingContinue;
 
   if (!awaitingContinue) {
-    const stageEl = document.getElementById('stage');
-    stageEl.innerHTML = '';
-    stageEl.classList.remove('slot-stage');
+    document.getElementById('stage').innerHTML = '';
   }
   document.getElementById('live-banner').hidden = true;
 }
@@ -108,7 +106,7 @@ function renderCurrent() {
 function renderBatchOverride(prize) {
   const sel = document.getElementById('batch-override');
   sel.innerHTML = '';
-  const options = [1, 2, 3, 5, 10, 20].filter(o => o <= prize.quantity);
+  const options = [1, 2, 3, 4, 5, 10, 20].filter(o => o <= prize.quantity);
   if (options.length === 0) options.push(1);
   const defaultVal = currentOverride ?? prize.defaultBatchSize;
   for (const n of options) {
@@ -199,11 +197,7 @@ async function onDrawOrContinue() {
   const uniquePool = [...new Map(poolContestants.map(c => [c.key, c])).values()];
   if (uniquePool.length === 0) uniquePool.push(...winnersAsContestants);
 
-  if (n === 1) {
-    await renderSlotPicker(stage, uniquePool, winnersAsContestants[0]);
-  } else {
-    await renderFlashGrid(stage, uniquePool, winnersAsContestants);
-  }
+  await renderFlashGrid(stage, uniquePool, winnersAsContestants);
   burstConfetti(stage, n === 1 ? 60 : Math.min(40 + n * 6, 160));
   playPopper();
 

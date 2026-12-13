@@ -416,58 +416,8 @@ body.view-live  .top-bar { display: none; }
 /* ============================================================
    Slot picker (single winner)
    ============================================================ */
-.slot-stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  background: #0f0f12;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.slot-stage::before,
-.slot-stage::after {
-  content: '';
-  position: absolute;
-  left: 0; right: 0;
-  height: 30%;
-  z-index: 3;
-  pointer-events: none;
-}
-.slot-stage::before { top: 0; background: linear-gradient(to bottom, #0f0f12, transparent); }
-.slot-stage::after  { bottom: 0; background: linear-gradient(to top, #0f0f12, transparent); }
-.slot-band {
-  position: absolute; left: 0; right: 0;
-  top: 35%; height: 30%;
-  border-top: 3px solid #f59e0b;
-  border-bottom: 3px solid #f59e0b;
-  background: rgba(245, 158, 11, 0.08);
-  z-index: 1;
-  pointer-events: none;
-}
-.slot-strip {
-  position: absolute;
-  left: 0; right: 0;
-  top: 35%;
-  transform: translateY(0);
-  transition: transform 4s cubic-bezier(.12,.72,.18,1);
-}
-.slot-row {
-  height: var(--slot-row-height, 80px);
-  display: flex; align-items: center; justify-content: center;
-  color: #ddd;
-  font-size: 2.4rem;
-  font-weight: 600;
-}
-.slot-row.winner { color: #f59e0b; }
-.slot-row .suffix {
-  font-size: 1rem;
-  color: #888;
-  margin-left: 0.6rem;
-  font-weight: 400;
-}
-
 /* ============================================================
-   Flash-tile grid (multi-winner)
+   Flash-tile grid
    ============================================================ */
 .tile-grid {
   width: 100%;
@@ -502,6 +452,19 @@ body.view-live  .top-bar { display: none; }
 }
 .tile .nm { line-height: 1.15; font-size: 1.1rem; }
 .tile .suffix { color: #777; font-size: 0.75em; margin-top: 3px; font-weight: 400; }
+
+.tile-grid.solo {
+  background: transparent;
+  padding: 0;
+  place-items: center;
+}
+.tile-grid.solo .tile {
+  width: min(560px, 80%);
+  height: min(220px, 60%);
+  padding: 1.5rem;
+}
+.tile-grid.solo .tile .nm { font-size: 2.4rem; }
+.tile-grid.solo .tile .suffix { font-size: 1rem; margin-top: 8px; }
 
 /* ============================================================
    Setup view — redesign

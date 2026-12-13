@@ -224,7 +224,7 @@ function wireAddPrize() {
   });
 }
 
-const BATCH_OPTIONS = [1, 2, 3, 5, 10, 20];
+const BATCH_OPTIONS = [1, 2, 3, 4, 5, 10, 20];
 
 function renderPrizes() {
   const list = document.getElementById('prize-list');
