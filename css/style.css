@@ -262,23 +262,6 @@ body.view-live  .top-bar { display: none; }
 }
 
 /* ---------- Live view ---------- */
-.live-view {
-  min-height: 100vh;
-  padding: 12px 20px;
-  position: relative;
-  display: flex; flex-direction: column; align-items: center;
-}
-
-.live-header {
-  width: 100%; max-width: 720px;
-  margin: 0 auto 10px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 10px;
-}
-.live-header > :first-child { justify-self: start; }
-.live-header > :last-child  { justify-self: end; }
 
 .progress {
   background: rgba(255,255,255,0.75); backdrop-filter: blur(8px);
