@@ -20,6 +20,10 @@ export const PRESET_WINNERS = [
     names: ['LIM XUE YING'],
   },
   {
+    matchPrize: 'Honda Wave Alpha',
+    names: ['LEE CHEE HIONG'],
+  },
+  {
     matchPrize: 'consolation',
     names: [
       'CHONG HUI YING',
