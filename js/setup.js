@@ -12,7 +12,8 @@ import {
   parseImport,
 } from './io.js';
 import {
-  parseWorkbookBytes,
+  readWorkbook,
+  parseWorkbookSheet,
   detectColumnMapping,
   workbookToEntries,
 } from './xlsx-io.js';
@@ -22,6 +23,8 @@ let state;
 let onStartEvent;
 let onStateChangeCb;
 let lastWorkbook = { headers: [], rows: [] };
+let lastWorkbookObj = null;
+let lastSheetName = '';
 let lastSkipped = [];
 
 export function initSetup(initialState, { onStart, onStateChange } = {}) {
@@ -76,15 +79,17 @@ async function handleFile(file) {
   }
   const bytes = await readFileAsArrayBuffer(file);
   if (!bytes) { alert('Could not read file.'); return; }
-  let parsed;
+  let wbResult;
   try {
-    parsed = parseWorkbookBytes(new Uint8Array(bytes));
+    wbResult = readWorkbook(new Uint8Array(bytes));
   } catch (err) {
     alert('Could not parse file: ' + err.message);
     return;
   }
-  lastWorkbook = parsed;
-  state.columnMapping = detectColumnMapping(parsed.headers);
+  lastWorkbookObj = wbResult.workbook;
+  lastSheetName = wbResult.defaultSheet;
+  lastWorkbook = parseWorkbookSheet(lastWorkbookObj, lastSheetName);
+  state.columnMapping = detectColumnMapping(lastWorkbook.headers);
   reprocessEntries();
   renderMappingPanel();
   renderAll();
@@ -101,6 +106,15 @@ function wireMappingControls() {
     state.columnMapping.displaySuffix = column ? { kind, column } : { kind };
     reprocessEntries(); renderAll(); saveState(state);
   });
+  document.getElementById('map-sheet').addEventListener('change', (e) => {
+    if (!lastWorkbookObj) return;
+    lastSheetName = e.target.value;
+    lastWorkbook = parseWorkbookSheet(lastWorkbookObj, lastSheetName);
+    state.columnMapping = detectColumnMapping(lastWorkbook.headers);
+    reprocessEntries();
+    renderAll();
+    saveState(state);
+  });
 }
 
 function renderMappingPanel() {
@@ -110,6 +124,22 @@ function renderMappingPanel() {
     return;
   }
   panel.hidden = false;
+
+  const sheetRow = document.getElementById('sheet-row');
+  const sheetSel = document.getElementById('map-sheet');
+  if (lastWorkbookObj && lastWorkbookObj.SheetNames.length > 1) {
+    sheetSel.innerHTML = '';
+    for (const name of lastWorkbookObj.SheetNames) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      if (name === lastSheetName) opt.selected = true;
+      sheetSel.appendChild(opt);
+    }
+    sheetRow.hidden = false;
+  } else {
+    sheetRow.hidden = true;
+  }
 
   const nameSel = document.getElementById('map-name');
   nameSel.innerHTML = '';
@@ -388,6 +418,8 @@ function wireJsonButtons() {
     if (!r.ok) { alert('Import failed: ' + r.error); return; }
     state = r.state;
     lastWorkbook = { headers: [], rows: [] };
+    lastWorkbookObj = null;
+    lastSheetName = '';
     lastSkipped = [];
     saveState(state);
     location.reload();
