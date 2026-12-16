@@ -56,6 +56,7 @@ The old `parseWorkbookBytes` export is removed — nothing else in the app impor
   - Render a sheet `<select>` at the top of the panel. Options = `lastWorkbookObj.SheetNames`, selected = `lastSheetName`.
   - Row (label + select) is hidden when `SheetNames.length <= 1`.
   - On change: set `lastSheetName`, re-parse via `parseWorkbookSheet`, reset `state.columnMapping` via `detectColumnMapping` (not preserved from the previous sheet — columns likely differ), reprocess entries, re-render, save.
+  - **No confirm prompt on sheet switch**, even when `state.entries.length > 0`. Unlike `handleFile` (which confirms because a new file replaces everything), switching sheets is still within the same uploaded file and is the natural follow-up to the dropdown appearing. The confirm would be noise.
 - JSON import path: clear `lastWorkbookObj` and `lastSheetName` alongside the existing `lastWorkbook` reset. The dropdown disappears because the imported state has no workbook attached (same as today for any post-import session).
 
 ### `index.html`
@@ -116,7 +117,7 @@ Add `tests/xlsx-io-multi-sheet.test.js` (or extend an existing xlsx-io test file
 - **All sheets empty.** `defaultSheet` falls back to `sheetNames[0]`; `parseWorkbookSheet` returns `{ headers: [], rows: [] }`.
 - **Single-sheet workbook.** `sheetNames.length === 1`, `defaultSheet === sheetNames[0]` — preserves today's behaviour.
 
-No UI test required; the dropdown wiring is thin glue and will be exercised manually using the sample file referenced in the brainstorm (`Entries - Beli ABC & Menang - Final (11 Dec).xlsx`).
+No UI test required; the dropdown wiring is thin glue and will be exercised manually using a multi-sheet xlsx fixture.
 
 ## Open Questions
 
