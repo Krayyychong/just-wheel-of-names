@@ -21,11 +21,25 @@ function rowLooksLikeHeader(row) {
   });
 }
 
-export function parseWorkbookBytes(bytes) {
+export function readWorkbook(bytes) {
   const XLSX = getXLSX();
-  const wb = XLSX.read(bytes, { type: 'array' });
-  const sheetName = wb.SheetNames[0];
-  const sheet = wb.Sheets[sheetName];
+  const workbook = XLSX.read(bytes, { type: 'array' });
+  const sheetNames = workbook.SheetNames;
+  let defaultSheet = sheetNames[0];
+  for (const name of sheetNames) {
+    const aoa = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '' });
+    if (aoa.length > 0 && aoa.some(row => row.some(c => String(c ?? '').trim() !== ''))) {
+      defaultSheet = name;
+      break;
+    }
+  }
+  return { workbook, sheetNames, defaultSheet };
+}
+
+export function parseWorkbookSheet(workbook, sheetName) {
+  const XLSX = getXLSX();
+  const sheet = workbook.Sheets[sheetName];
+  if (!sheet) return { headers: [], rows: [] };
   const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   if (aoa.length === 0) return { headers: [], rows: [] };
 

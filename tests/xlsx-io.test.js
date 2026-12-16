@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 globalThis.XLSX = XLSX;
 
-import { parseWorkbookBytes, detectColumnMapping, workbookToEntries } from '../js/xlsx-io.js';
+import { readWorkbook, parseWorkbookSheet, detectColumnMapping, workbookToEntries } from '../js/xlsx-io.js';
 
 function makeWorkbookBytes(rows) {
   const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -12,14 +12,25 @@ function makeWorkbookBytes(rows) {
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
 }
 
-describe('parseWorkbookBytes', () => {
+function makeMultiSheetBytes(sheets) {
+  // sheets: [{ name, rows }]
+  const wb = XLSX.utils.book_new();
+  for (const { name, rows } of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+}
+
+describe('readWorkbook + parseWorkbookSheet', () => {
   it('reads the first sheet into { headers, rows }', () => {
     const bytes = makeWorkbookBytes([
       ['Name', 'IC', 'Phone'],
       ['Alice', '900101-14-1234', '0123456789'],
       ['Bob', '910202-10-5678', '0129876543'],
     ]);
-    const result = parseWorkbookBytes(bytes);
+    const { workbook, defaultSheet } = readWorkbook(bytes);
+    const result = parseWorkbookSheet(workbook, defaultSheet);
     expect(result.headers).toEqual(['Name', 'IC', 'Phone']);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toEqual({ Name: 'Alice', IC: '900101-14-1234', Phone: '0123456789' });
@@ -145,7 +156,7 @@ describe('winnersFilename', () => {
   });
 });
 
-describe('parseWorkbookBytes with title rows', () => {
+describe('readWorkbook + parseWorkbookSheet with title rows', () => {
   it('skips leading title/metadata rows and finds the real header row', () => {
     const bytes = makeWorkbookBytes([
       ['HEINZ Great Taste Contest'],
@@ -156,9 +167,89 @@ describe('parseWorkbookBytes with title rows', () => {
       ['1', 'Alice', '019-111', '900101-14-1234'],
       ['2', 'Bob', '019-222', '910202-10-5678'],
     ]);
-    const result = parseWorkbookBytes(bytes);
+    const { workbook, defaultSheet } = readWorkbook(bytes);
+    const result = parseWorkbookSheet(workbook, defaultSheet);
     expect(result.headers).toEqual(['No', 'Name', 'Contact', 'IC']);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toMatchObject({ Name: 'Alice', IC: '900101-14-1234' });
+  });
+});
+
+describe('readWorkbook', () => {
+  it('returns sheetNames and defaultSheet for a single-sheet workbook', () => {
+    const bytes = makeWorkbookBytes([
+      ['Name', 'IC'],
+      ['Alice', '111'],
+    ]);
+    const { workbook, sheetNames, defaultSheet } = readWorkbook(bytes);
+    expect(sheetNames).toEqual(['Sheet1']);
+    expect(defaultSheet).toBe('Sheet1');
+    expect(workbook).toBeDefined();
+  });
+
+  it('returns all sheet names for a multi-sheet workbook', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'Summary', rows: [['Total'], [100]] },
+      { name: 'Entries', rows: [['Name', 'IC'], ['Alice', '111']] },
+    ]);
+    const { sheetNames, defaultSheet } = readWorkbook(bytes);
+    expect(sheetNames).toEqual(['Summary', 'Entries']);
+    expect(defaultSheet).toBe('Summary');
+  });
+
+  it('defaultSheet skips leading empty sheets', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'Blank', rows: [] },
+      { name: 'Data', rows: [['Name'], ['Alice']] },
+    ]);
+    const { defaultSheet } = readWorkbook(bytes);
+    expect(defaultSheet).toBe('Data');
+  });
+
+  it('defaultSheet falls back to sheet 0 when all sheets are empty', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'A', rows: [] },
+      { name: 'B', rows: [] },
+    ]);
+    const { defaultSheet } = readWorkbook(bytes);
+    expect(defaultSheet).toBe('A');
+  });
+});
+
+describe('parseWorkbookSheet', () => {
+  it('parses headers and rows from a named sheet', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'Summary', rows: [['Total'], [100]] },
+      { name: 'Entries', rows: [['Name', 'IC'], ['Alice', '111']] },
+    ]);
+    const { workbook } = readWorkbook(bytes);
+    const result = parseWorkbookSheet(workbook, 'Entries');
+    expect(result.headers).toEqual(['Name', 'IC']);
+    expect(result.rows).toEqual([{ Name: 'Alice', IC: '111' }]);
+  });
+
+  it('applies header-row detection on the selected sheet', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'Entries', rows: [
+        ['HEINZ Contest'],
+        [''],
+        ['Name', 'IC'],
+        ['Alice', '111'],
+      ] },
+    ]);
+    const { workbook } = readWorkbook(bytes);
+    const result = parseWorkbookSheet(workbook, 'Entries');
+    expect(result.headers).toEqual(['Name', 'IC']);
+    expect(result.rows).toHaveLength(1);
+  });
+
+  it('returns empty headers/rows for an empty sheet', () => {
+    const bytes = makeMultiSheetBytes([
+      { name: 'Empty', rows: [] },
+    ]);
+    const { workbook } = readWorkbook(bytes);
+    const result = parseWorkbookSheet(workbook, 'Empty');
+    expect(result.headers).toEqual([]);
+    expect(result.rows).toEqual([]);
   });
 });
